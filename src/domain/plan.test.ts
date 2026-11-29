@@ -44,7 +44,7 @@ describe('planCheck', () => {
 });
 
 describe('ostrzeżenia nawyków', () => {
-  const habit: Habit = { id: 'h', name: 'H', area: 'zdrowie', full_version: null, min_version: null, days_mask: 127, goal_id: null, sort_order: 0, updated_at: '2026-11-01T00:00:00.000Z', deleted_at: null };
+  const habit: Habit = { id: 'h', name: 'H', area: 'zdrowie', full_version: null, min_version: null, days_mask: 127, goal_id: null, sort_order: 0, updated_at: '2026-11-01T00:00:00.000Z', deleted_at: null, shugyo_start: null };
   it('3 zaplanowane dni bez wykonania', () => {
     const empty = new Map();
     expect(habitMissedThree(habit, empty, '2026-11-29', new Set(), '2026-11-01')).toBe(true);

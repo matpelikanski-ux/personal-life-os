@@ -7,6 +7,8 @@ _Ostatnia aktualizacja: 2026-11-30_
 
 Dodatki po Lite (decyzja Mateusza 2026-11-29): **Kalendarz Google** (`src/lib/gcal.ts`, `src/domain/calendar.ts`, docs/GOOGLE_CALENDAR.md; wymaga Client ID z Google Cloud) i **komendy głosowe** (`src/domain/voice.ts`, `src/data/voice.ts`, `src/ui/VoiceButton.tsx`; domyślnie wyłączone, bo Chrome na Androidzie wysyła mowę do Google).
 
+Dodatek po Lite: **Test Shugyō** (100 dni jednego nawyku, twardy reset), `src/domain/shugyo.ts`, `src/ui/ShugyoPanel.tsx`. Migracja `20261130000000_shugyo.sql` uruchomiona w Supabase 2026-11-29.
+
 Plan Lite: Etap 1 Fundament → Etap 2 Pętla Daily 1% (ekran Dziś, nawyki, tryby dnia, poranek, zamknięcie dnia, Daily Score, heatmapa) → Etap 3 Tydzień i wdrożenie (przegląd tygodnia, cele kwartalne, import Claude/ChatGPT, przypomnienia ICS, kopia nocna, wdrożenie Cloudflare Pages).
 
 ## Zrealizowane w Etapie 1

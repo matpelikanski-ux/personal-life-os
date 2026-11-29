@@ -13,6 +13,7 @@ const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
   sort_order: 0,
   updated_at: '2026-11-01T00:00:00.000Z',
   deleted_at: null,
+  shugyo_start: null,
   ...over,
 });
 
