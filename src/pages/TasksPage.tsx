@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useId, useState, type FormEvent } from 'react';
-import { addTask, deleteTask, setTaskDone } from '../data/tasks';
+import { addTask, deleteTask, postponeTask, setTaskDone } from '../data/tasks';
 import { getDb } from '../db/local';
 import { ValidationError } from '../db/repo';
 import { localDate, shiftDate } from '../domain/dates';
@@ -24,7 +24,7 @@ const AREA_DOT: Record<Area, string> = {
 
 const dayFormat = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' });
 
-function TaskItem({ task }: { task: Task }) {
+function TaskItem({ task, today }: { task: Task; today: string }) {
   const [confirm, setConfirm] = useState(false);
   const done = task.status === 'done';
   const checkboxId = useId();
@@ -50,6 +50,7 @@ function TaskItem({ task }: { task: Task }) {
             {AREA_LABELS[task.area]}
             {task.estimate_min ? ` · ${task.estimate_min} min` : ''}
           </span>
+          {task.postpone_count > 0 && <span className={task.postpone_count >= 3 ? 'font-semibold text-danger' : ''}>przeniesione {task.postpone_count}×</span>}
         </span>
       </div>
       {confirm ? (
@@ -62,6 +63,18 @@ function TaskItem({ task }: { task: Task }) {
           </Button>
         </span>
       ) : (
+        <>
+        {!done && task.planned_for !== null && task.planned_for <= today && (
+          <button
+            type="button"
+            aria-label={`Przenieś na jutro: ${task.title}`}
+            title="Na jutro"
+            onClick={() => void postponeTask(task, shiftDate(today, 1))}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg"
+          >
+            <Icon d={ICONS.tomorrow} className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Usuń zadanie: ${task.title}`}
@@ -70,12 +83,13 @@ function TaskItem({ task }: { task: Task }) {
         >
           <Icon d={ICONS.trash} className="h-5 w-5" />
         </button>
+        </>
       )}
     </li>
   );
 }
 
-function Group({ title, tasks, tone = 'default' }: { title: string; tasks: Task[]; tone?: 'default' | 'danger' | 'done' }) {
+function Group({ title, tasks, today, tone = 'default' }: { title: string; tasks: Task[]; today: string; tone?: 'default' | 'danger' | 'done' }) {
   if (!tasks.length) return null;
   const color = tone === 'danger' ? 'text-danger' : tone === 'done' ? 'text-ok' : 'text-fg';
   return (
@@ -84,7 +98,7 @@ function Group({ title, tasks, tone = 'default' }: { title: string; tasks: Task[
         {title}
         <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm font-semibold text-muted">{tasks.length}</span>
       </h2>
-      <ul className="card mt-3 divide-y divide-border overflow-hidden">{tasks.map((t) => <TaskItem key={t.id} task={t} />)}</ul>
+      <ul className="card mt-3 divide-y divide-border overflow-hidden">{tasks.map((t) => <TaskItem key={t.id} task={t} today={today} />)}</ul>
     </section>
   );
 }
@@ -208,11 +222,11 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <Group title="Zaległe" tasks={overdue} tone="danger" />
-          <Group title="Dziś" tasks={forToday} />
-          <Group title="Zaplanowane później" tasks={later} />
-          <Group title="Bez terminu" tasks={someday} />
-          <Group title="Zrobione dziś" tasks={doneToday} tone="done" />
+          <Group title="Zaległe" tasks={overdue} tone="danger" today={today} />
+          <Group title="Dziś" tasks={forToday} today={today} />
+          <Group title="Zaplanowane później" tasks={later} today={today} />
+          <Group title="Bez terminu" tasks={someday} today={today} />
+          <Group title="Zrobione dziś" tasks={doneToday} tone="done" today={today} />
         </>
       )}
     </div>

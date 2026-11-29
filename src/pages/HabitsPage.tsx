@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
-import { addHabit, deleteHabit } from '../data/daily';
+import { addHabit, deleteHabit, updateHabit, type NewHabit } from '../data/daily';
 import { getDb } from '../db/local';
 import { ValidationError } from '../db/repo';
 import { ALL_DAYS_MASK, habitStreak, heatmapWeeks, STATUS_LABELS, WEEKDAY_SHORT, weekdayBit, type HabitStatus } from '../domain/daily';
@@ -46,59 +46,66 @@ function DaysPicker({ mask, onChange }: { mask: number; onChange: (m: number) =>
   );
 }
 
-function NewHabitForm() {
-  const [name, setName] = useState('');
-  const [area, setArea] = useState<Area>('zdrowie');
-  const [full, setFull] = useState('');
-  const [min, setMin] = useState('');
-  const [mask, setMask] = useState(ALL_DAYS_MASK);
+function HabitForm({ initial, title, submitLabel, onSubmit, onCancel }: { initial?: Habit; title: string; submitLabel: string; onSubmit: (h: NewHabit) => Promise<unknown>; onCancel?: () => void }) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [area, setArea] = useState<Area>(initial?.area ?? 'zdrowie');
+  const [full, setFull] = useState(initial?.full_version ?? '');
+  const [min, setMin] = useState(initial?.min_version ?? '');
+  const [mask, setMask] = useState(initial?.days_mask ?? ALL_DAYS_MASK);
   const [error, setError] = useState<string | null>(null);
+  const p = initial ? `edit-${initial.id}-` : 'habit-';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     try {
-      await addHabit({ name, area, full_version: full.trim() || null, min_version: min.trim() || null, days_mask: mask });
-      setName('');
-      setFull('');
-      setMin('');
-      setMask(ALL_DAYS_MASK);
+      await onSubmit({ name, area, full_version: full.trim() || null, min_version: min.trim() || null, days_mask: mask });
+      if (!initial) {
+        setName('');
+        setFull('');
+        setMin('');
+        setMask(ALL_DAYS_MASK);
+      }
     } catch (err) {
       setError(err instanceof ValidationError ? 'Wpisz nazwę nawyku.' : 'Nie udało się zapisać nawyku.');
     }
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="card grid gap-3 p-5" aria-label="Nowy nawyk">
-      <h2 className="text-lg font-bold">Nowy nawyk</h2>
-      <label className={labelClass} htmlFor="habit-name">Nazwa</label>
-      <input id="habit-name" className={inputClass} placeholder="np. Czytanie" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" />
+    <form onSubmit={(e) => void submit(e)} className={initial ? 'mt-4 grid gap-3' : 'card grid gap-3 p-5'} aria-label={title}>
+      {!initial && <h2 className="text-lg font-bold">{title}</h2>}
+      <label className={labelClass} htmlFor={`${p}name`}>Nazwa</label>
+      <input id={`${p}name`} className={inputClass} placeholder="np. Czytanie" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1">
-          <label className={labelClass} htmlFor="habit-full">Wersja pełna</label>
-          <input id="habit-full" className={inputClass} placeholder="np. 20 stron" value={full} onChange={(e) => setFull(e.target.value)} maxLength={300} />
+          <label className={labelClass} htmlFor={`${p}full`}>Wersja pełna</label>
+          <input id={`${p}full`} className={inputClass} placeholder="np. 20 stron" value={full} onChange={(e) => setFull(e.target.value)} maxLength={300} />
         </div>
         <div className="grid gap-1">
-          <label className={labelClass} htmlFor="habit-min">Wersja minimum</label>
-          <input id="habit-min" className={inputClass} placeholder="np. 1 strona" value={min} onChange={(e) => setMin(e.target.value)} maxLength={300} />
+          <label className={labelClass} htmlFor={`${p}min`}>Wersja minimum</label>
+          <input id={`${p}min`} className={inputClass} placeholder="np. 1 strona" value={min} onChange={(e) => setMin(e.target.value)} maxLength={300} />
         </div>
       </div>
-      <label className={labelClass} htmlFor="habit-area">Obszar</label>
-      <select id="habit-area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value as Area)}>
+      <label className={labelClass} htmlFor={`${p}area`}>Obszar</label>
+      <select id={`${p}area`} className={inputClass} value={area} onChange={(e) => setArea(e.target.value as Area)}>
         {AREAS.map((a) => <option key={a} value={a}>{AREA_LABELS[a]}</option>)}
       </select>
       <DaysPicker mask={mask} onChange={setMask} />
       {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
-      <Button type="submit" variant="primary">
-        <Icon d={ICONS.plus} className="h-5 w-5" />
-        Dodaj nawyk
-      </Button>
+      <div className={onCancel ? 'grid grid-cols-2 gap-2' : 'grid'}>
+        <Button type="submit" variant="primary">
+          {!initial && <Icon d={ICONS.plus} className="h-5 w-5" />}
+          {submitLabel}
+        </Button>
+        {onCancel && <Button onClick={onCancel}>Anuluj</Button>}
+      </div>
     </form>
   );
 }
 
-function HabitCard({ habit, logs, today, recoveryDays }: { habit: Habit; logs: Map<string, HabitStatus>; today: string; recoveryDays: Set<string> }) {
+function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit; logs: Map<string, HabitStatus>; today: string; recoveryDays: Set<string>; onMove: (dir: -1 | 1) => void }) {
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState(false);
   const streak = habitStreak(habit, logs, today, recoveryDays);
   const grid = heatmapWeeks(today, 8);
   const days = WEEKDAY_SHORT.filter((_, i) => habit.days_mask & weekdayBit(i + 1));
@@ -146,7 +153,26 @@ function HabitCard({ habit, logs, today, recoveryDays }: { habit: Habit; logs: M
           ))}
         </ul>
       </div>
-      <div className="mt-3 flex justify-end gap-2">
+      {editing && (
+        <HabitForm
+          initial={habit}
+          title={`Edycja nawyku: ${habit.name}`}
+          submitLabel="Zapisz"
+          onSubmit={async (h) => {
+            await updateHabit(habit, h);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      )}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+        <button type="button" aria-label={`Przesuń wyżej: ${habit.name}`} onClick={() => onMove(-1)} className="grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg">
+          <Icon d="M12 19V5M6 11l6-6 6 6" className="h-5 w-5" />
+        </button>
+        <button type="button" aria-label={`Przesuń niżej: ${habit.name}`} onClick={() => onMove(1)} className="grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg">
+          <Icon d="M12 5v14M6 13l6 6 6-6" className="h-5 w-5" />
+        </button>
+        {!editing && <Button variant="ghost" onClick={() => setEditing(true)}>Edytuj</Button>}
         {confirm ? (
           <>
             <Button variant="danger" onClick={() => void deleteHabit(habit.id)}>Usuń nawyk</Button>
@@ -181,7 +207,17 @@ export function HabitsPage() {
     byHabit.get(l.habit_id)!.set(l.date, l.status);
   }
   const recoveryDays = new Set((data?.days ?? []).map((d) => d.date));
-  const habits = (data?.habits ?? []).sort((a, b) => a.sort_order - b.sort_order);
+  const habits = (data?.habits ?? []).sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id));
+
+  /** Zamiana miejscami z sąsiadem; numeracja jest porządkowana od nowa, by uniknąć remisów. */
+  async function move(h: Habit, dir: -1 | 1) {
+    const i = habits.findIndex((x) => x.id === h.id);
+    const j = i + dir;
+    if (j < 0 || j >= habits.length) return;
+    const order = [...habits];
+    [order[i], order[j]] = [order[j]!, order[i]!];
+    for (const [idx, x] of order.entries()) if (x.sort_order !== idx) await updateHabit(x, { sort_order: idx });
+  }
 
   return (
     <div className="grid gap-5">
@@ -196,11 +232,11 @@ export function HabitsPage() {
           {habits.length > 0 && (
             <ul className="grid gap-4" aria-label="Twoje nawyki">
               {habits.map((h) => (
-                <HabitCard key={h.id} habit={h} logs={byHabit.get(h.id) ?? new Map()} today={today} recoveryDays={recoveryDays} />
+                <HabitCard key={h.id} habit={h} logs={byHabit.get(h.id) ?? new Map()} today={today} recoveryDays={recoveryDays} onMove={(dir) => void move(h, dir)} />
               ))}
             </ul>
           )}
-          <NewHabitForm />
+          <HabitForm title="Nowy nawyk" submitLabel="Dodaj nawyk" onSubmit={addHabit} />
         </>
       )}
     </div>

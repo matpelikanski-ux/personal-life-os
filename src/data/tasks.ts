@@ -44,3 +44,9 @@ export async function deleteTask(id: string): Promise<void> {
   await softDelete(getDb(), 'tasks', id);
   scheduleSync();
 }
+
+/** Przenosi zadanie na wskazany dzień i zlicza przeniesienia (3 przeniesienia = ostrzeżenie). */
+export async function postponeTask(task: Task, to: string): Promise<void> {
+  await save(getDb(), 'tasks', { ...task, planned_for: to, postpone_count: task.postpone_count + 1 });
+  scheduleSync();
+}

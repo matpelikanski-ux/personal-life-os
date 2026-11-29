@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { closeDay, MAX_PRIORITIES, reopenDay, setHabitStatus, togglePriority, updateDay } from '../data/daily';
 import { addTask, setTaskDone } from '../data/tasks';
+import { useProfile } from '../data/profile';
+import { createdDateFromId, habitMissedThree, planCheck, type Bucket } from '../domain/plan';
 import { getDb } from '../db/local';
 import {
   dailyScore,
@@ -12,7 +14,6 @@ import {
   isHabitDue,
   MODE_HINTS,
   MODE_LABELS,
-  plannedMinutes,
   STATUS_LABELS,
   type DayMode,
   type HabitStatus,
@@ -233,6 +234,70 @@ function Habits({ today, mode, habits, logs, streaks }: { today: string; mode: D
   );
 }
 
+function BucketRow({ label, b }: { label: string; b: Bucket }) {
+  const over = b.capacity !== null && b.planned > b.capacity;
+  const pct = b.capacity ? Math.min(100, Math.round((b.planned / b.capacity) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-[0.9375rem]">
+        <span className="font-semibold">{label}</span>
+        <span className={`tabular-nums ${over ? 'font-bold text-danger' : 'text-muted'}`}>
+          {formatMinutes(b.planned)}{b.capacity !== null && ` z ${formatMinutes(b.capacity)}`}
+        </span>
+      </div>
+      {b.capacity !== null && (
+        <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-surface-2">
+          <div className={`h-full rounded-full ${over ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${over ? 100 : pct}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlanCard({ openCount, check, hasHours }: { openCount: number; check: ReturnType<typeof planCheck>; hasHours: boolean }) {
+  return (
+    <section className="card p-5" aria-label="Plan dnia">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">Plan dnia</h2>
+        <Link to="/zadania" className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 font-semibold hover:bg-surface-2">
+          Zadania ({openCount})
+        </Link>
+      </div>
+      <div className="mt-4 grid gap-3">
+        {check.work && <BucketRow label="Praca" b={check.work} />}
+        <BucketRow label={check.work ? 'Czas wolny' : 'Zaplanowane zadania'} b={check.free} />
+      </div>
+      {check.overloaded && (
+        <p role="status" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">
+          Plan jest większy niż dostępny czas (z buforem). Przenieś część zadań na jutro.
+        </p>
+      )}
+      {!hasHours && (
+        <p className="mt-3 text-[0.9375rem] text-muted">
+          Ustaw godziny pracy i snu w <Link to="/ustawienia" className="font-semibold text-accent underline underline-offset-2">Ustawieniach</Link>, a sprawdzę, czy plan się mieści.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Warnings({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <section className="card border-danger/40 p-5" aria-label="Ostrzeżenia">
+      <h2 className="text-lg font-bold">Warto spojrzeć</h2>
+      <ul className="mt-3 grid gap-2">
+        {items.map((t) => (
+          <li key={t} className="flex gap-3 rounded-lg bg-danger-soft px-3 py-2.5 text-[0.9375rem] font-medium text-danger">
+            <span aria-hidden>!</span>
+            {t}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function CloseDay({ today, day, score }: { today: string; day: Day; score: number | null }) {
   const [energy, setEnergy] = useState<number | null>(day.energy);
   const [good, setGood] = useState(day.reflection_good ?? '');
@@ -278,6 +343,7 @@ function CloseDay({ today, day, score }: { today: string; day: Day; score: numbe
 export function TodayPage() {
   const today = localDate();
   const db = getDb();
+  const profile = useProfile();
   const data = useLiveQuery(async () => {
     const [day, tasks, habits, logs, pastDays] = await Promise.all([
       db.days.get(today),
@@ -289,7 +355,7 @@ export function TodayPage() {
     return { day, tasks, habits, logs, pastDays };
   }, [today]);
 
-  if (!data) return <p className="px-1 text-base text-muted">Wczytywanie…</p>;
+  if (!data || !profile) return <p className="px-1 text-base text-muted">Wczytywanie…</p>;
 
   const day: Day = data.day && data.day.deleted_at === null ? data.day : { ...emptyDay(today), updated_at: '', deleted_at: null };
   const dueHabits = data.habits.filter((h) => isHabitDue(h, today)).sort((a, b) => a.sort_order - b.sort_order);
@@ -308,7 +374,17 @@ export function TodayPage() {
   const parts = dailyScore({ day, priorityTasks: data.tasks, habits: dueHabits, logs: todayLogs });
   const todayTasks = data.tasks.filter((t) => t.planned_for === today || (t.status === 'open' && t.planned_for !== null && t.planned_for < today));
   const openToday = todayTasks.filter((t) => t.status === 'open');
-  const minutes = plannedMinutes(todayTasks);
+  const check = planCheck(profile, todayTasks, today);
+  const hasHours = !!(profile.sleep_start && profile.sleep_end);
+  const warnings: string[] = [];
+  if (check.overloaded) warnings.push('Dzisiejszy plan przekracza dostępny czas.');
+  for (const t of data.tasks.filter((t) => t.status === 'open' && t.postpone_count >= 3))
+    warnings.push(`„${t.title}” przeniesione już ${t.postpone_count} razy. Zrób je, podziel albo usuń.`);
+  for (const h of data.habits) {
+    const first = createdDateFromId(h.id, (d) => localDate(d)) ?? shiftDate(today, -60);
+    if (habitMissedThree(h, logsByHabit.get(h.id) ?? new Map(), today, recoveryDays, first))
+      warnings.push(`Nawyk „${h.name}” pominięty 3 razy z rzędu. Wróć choćby wersją minimum.`);
+  }
   const scoreLabel =
     day.mode === 'recovery'
       ? 'Dzień regeneracji – bez wyniku'
@@ -349,22 +425,12 @@ export function TodayPage() {
         <p className="mt-2 text-[0.9375rem] text-muted">{MODE_HINTS[day.mode]}</p>
       </section>
 
+      <Warnings items={warnings} />
       <Priorities today={today} day={day} tasks={data.tasks} />
       <OnePercent today={today} day={day} recent={recent} />
       <Habits today={today} mode={day.mode} habits={dueHabits} logs={logsToday} streaks={streaks} />
 
-      <section className="card flex items-center justify-between gap-3 p-5" aria-label="Plan dnia">
-        <div>
-          <h2 className="text-lg font-bold">Zadania na dziś</h2>
-          <p className="text-[0.9375rem] text-muted">
-            Otwarte: {openToday.length}
-            {minutes > 0 && ` · szacowany czas ${formatMinutes(minutes)}`}
-          </p>
-        </div>
-        <Link to="/zadania" className="inline-flex min-h-12 items-center rounded-xl border border-border px-4 font-semibold hover:bg-surface-2">
-          Otwórz
-        </Link>
-      </section>
+      <PlanCard openCount={openToday.length} check={check} hasHours={hasHours} />
 
       <CloseDay key={`${today}-${day.closed_at ?? 'open'}`} today={today} day={day} score={parts.score} />
     </div>

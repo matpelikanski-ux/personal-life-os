@@ -9,6 +9,9 @@ import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 import { supabase } from '../sync/supabase';
 import { requestSync, scheduleSync } from '../sync/service';
 import { Button, inputClass, labelClass, Section } from '../ui/controls';
+import { saveProfile, useProfile } from '../data/profile';
+import { downloadIcs } from '../lib/ics';
+import { WEEKDAY_SHORT } from '../domain/daily';
 import { useSyncState } from '../ui/useSyncState';
 
 /** Adres, na który ma wrócić link z maila: zawsze bieżąca wersja aplikacji (produkcja lub podgląd). */
@@ -158,6 +161,63 @@ function BackupSection() {
   );
 }
 
+const WEEKDAY_LONG = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+
+function TimeField({ id, label, value, onSave }: { id: string; label: string; value: string | null; onSave: (v: string | null) => void }) {
+  return (
+    <div className="grid gap-1">
+      <label className={labelClass} htmlFor={id}>{label}</label>
+      <input id={id} type="time" className={inputClass} defaultValue={value ?? ''} onBlur={(e) => e.target.value !== (value ?? '') && onSave(e.target.value || null)} />
+    </div>
+  );
+}
+
+function ProfileSection() {
+  const p = useProfile();
+  if (!p) return <Section title="Mój dzień"><p className="text-base text-muted">Wczytywanie…</p></Section>;
+  return (
+    <Section title="Mój dzień" description="Godziny służą do sprawdzania, czy plan dnia jest realny, i do przypomnień w kalendarzu. Praca liczona jest od poniedziałku do piątku.">
+      <div key={p.id + (p.work_start ?? '') + (p.sleep_end ?? '')} className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <TimeField id="work-start" label="Praca od" value={p.work_start} onSave={(v) => void saveProfile({ work_start: v })} />
+          <TimeField id="work-end" label="Praca do" value={p.work_end} onSave={(v) => void saveProfile({ work_end: v })} />
+          <TimeField id="sleep-end" label="Pobudka" value={p.sleep_end} onSave={(v) => void saveProfile({ sleep_end: v })} />
+          <TimeField id="sleep-start" label="Sen od" value={p.sleep_start} onSave={(v) => void saveProfile({ sleep_start: v })} />
+          <TimeField id="morning" label="Poranny plan" value={p.morning_time} onSave={(v) => void saveProfile({ morning_time: v })} />
+          <TimeField id="evening" label="Zamknięcie dnia" value={p.evening_time} onSave={(v) => void saveProfile({ evening_time: v })} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1">
+            <label className={labelClass} htmlFor="buffer">Bufor na nieprzewidziane</label>
+            <select id="buffer" className={inputClass} value={p.buffer_pct} onChange={(e) => void saveProfile({ buffer_pct: Number(e.target.value) })}>
+              {[0, 10, 20, 30, 40, 50].map((v) => <option key={v} value={v}>{v}%</option>)}
+            </select>
+          </div>
+          <div className="grid gap-1">
+            <label className={labelClass} htmlFor="review-dow">Przegląd tygodnia</label>
+            <select id="review-dow" className={inputClass} value={p.weekly_review_dow} onChange={(e) => void saveProfile({ weekly_review_dow: Number(e.target.value) })}>
+              {WEEKDAY_SHORT.map((_, i) => <option key={i} value={i + 1}>{WEEKDAY_LONG[i]}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function RemindersSection() {
+  const p = useProfile();
+  const ready = !!p && (!!p.morning_time || !!p.evening_time);
+  return (
+    <Section title="Przypomnienia w kalendarzu" description="Pobierz plik kalendarza z codziennym porannym planem, zamknięciem dnia i cotygodniowym przeglądem. Otwórz go na telefonie i dodaj do Kalendarza Google (lub dowolnego innego). Przypomnienia działają bez internetu i bez serwera.">
+      <Button variant="primary" disabled={!ready} onClick={() => p && downloadIcs(p, window.location.origin)}>
+        Pobierz przypomnienia (.ics)
+      </Button>
+      {!ready && <p className="mt-2 text-[0.9375rem] text-muted">Najpierw ustaw godzinę porannego planu lub zamknięcia dnia w sekcji „Mój dzień”.</p>}
+    </Section>
+  );
+}
+
 function ThemeSection() {
   const [pref, setPref] = useState<ThemePref>(getThemePref());
   const options: [ThemePref, string][] = [['system', 'Systemowy'], ['light', 'Jasny'], ['dark', 'Ciemny']];
@@ -183,6 +243,8 @@ export function SettingsPage() {
     <div className="grid gap-5">
       <h1 className="px-1 text-3xl font-extrabold tracking-tight">Ustawienia</h1>
       <AccountSection />
+      <ProfileSection />
+      <RemindersSection />
       <BackupSection />
       <ThemeSection />
     </div>

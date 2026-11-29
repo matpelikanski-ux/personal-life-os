@@ -58,7 +58,7 @@ export async function addHabit(input: NewHabit): Promise<Habit> {
   return row;
 }
 
-export async function updateHabit(habit: Habit, patch: Partial<NewHabit>): Promise<void> {
+export async function updateHabit(habit: Habit, patch: Partial<NewHabit> & { sort_order?: number }): Promise<void> {
   await save(getDb(), 'habits', { ...habit, ...patch });
   scheduleSync();
 }
