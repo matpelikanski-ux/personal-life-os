@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signOutAndWipe, useSession } from '../data/session';
 import { getDb } from '../db/local';
+import { authErrorFromHash, polishAuthError, type AuthMsg as Msg } from '../lib/authMessages';
 import { exportAll, importBackup, type ImportReport } from '../lib/backup';
 import { localDate } from '../domain/dates';
 import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
@@ -10,15 +11,23 @@ import { requestSync, scheduleSync } from '../sync/service';
 import { Button, inputClass, labelClass, Section } from '../ui/controls';
 import { useSyncState } from '../ui/useSyncState';
 
+/** Adres, na który ma wrócić link z maila: zawsze bieżąca wersja aplikacji (produkcja lub podgląd). */
+const redirectTo = () => `${window.location.origin}/ustawienia`;
+const linkErrorFromUrl = () => authErrorFromHash(window.location.hash);
+
 function AccountSection() {
   const session = useSession();
   const sync = useSyncState();
   const pending = useLiveQuery(() => getDb().outbox.count(), [], 0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [msg, setMsg] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(linkErrorFromUrl);
   const [busy, setBusy] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+
+  useEffect(() => {
+    if (/error(_code)?=/.test(window.location.hash)) history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   if (!supabase) {
     return (
@@ -37,11 +46,22 @@ function AccountSection() {
     const { error } =
       mode === 'in'
         ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password });
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
     setBusy(false);
-    if (error) setMsg({ kind: 'error', text: error.message === 'Invalid login credentials' ? 'Nieprawidłowy e-mail lub hasło.' : error.message });
-    else if (mode === 'up') setMsg({ kind: 'info', text: 'Konto utworzone. Jeśli wymagane jest potwierdzenie, sprawdź skrzynkę e-mail.' });
+    if (error) setMsg(polishAuthError(error.message));
+    else if (mode === 'up') setMsg({ kind: 'info', text: 'Konto utworzone. Otwórz link z maila (sprawdź też spam) w tej przeglądarce, potem zaloguj się tutaj.', resend: true });
     setPassword('');
+  }
+
+  async function resend() {
+    if (!supabase || !email) {
+      setMsg({ kind: 'error', text: 'Wpisz adres e-mail, na który wysłać link.', resend: true });
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo() } });
+    setBusy(false);
+    setMsg(error ? polishAuthError(error.message) : { kind: 'info', text: `Wysłano nowy link na ${email}. Sprawdź skrzynkę (także spam).` });
   }
 
   if (!session) {
@@ -57,6 +77,9 @@ function AccountSection() {
             <Button variant="secondary" disabled={busy || password.length < 12 || !email} onClick={(e) => void auth(e, 'up')}>Załóż konto</Button>
           </div>
           {msg && <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`mt-2 rounded-lg px-3 py-2 text-[0.9375rem] font-medium ${msg.kind === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-fg'}`}>{msg.text}</p>}
+          {msg?.resend && (
+            <Button variant="ghost" disabled={busy} onClick={() => void resend()}>Wyślij link ponownie</Button>
+          )}
         </form>
       </Section>
     );
