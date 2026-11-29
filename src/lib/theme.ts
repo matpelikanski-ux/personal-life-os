@@ -13,7 +13,7 @@ export function getThemePref(): ThemePref {
 export function applyTheme(pref: ThemePref = getThemePref()): void {
   const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#191919' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0d12' : '#eef1f5');
 }
 
 export function setThemePref(pref: ThemePref): void {

@@ -5,58 +5,105 @@ import { getDb } from '../db/local';
 import { ValidationError } from '../db/repo';
 import { localDate, shiftDate } from '../domain/dates';
 import { AREA_LABELS, AREAS, type Area, type Task } from '../domain/schema';
-import { Button, inputClass } from '../ui/controls';
+import { Button, Icon, inputClass } from '../ui/controls';
+import { ICONS } from '../ui/icons';
 
 type When = 'today' | 'tomorrow' | 'none';
+
+const AREA_DOT: Record<Area, string> = {
+  praca: 'bg-blue-500',
+  biznes: 'bg-violet-500',
+  pilka: 'bg-emerald-500',
+  rodzina: 'bg-pink-500',
+  zdrowie: 'bg-red-500',
+  rozwoj: 'bg-amber-500',
+  dom: 'bg-teal-500',
+  finanse: 'bg-lime-600',
+  inne: 'bg-slate-400',
+};
+
+const dayFormat = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' });
 
 function TaskItem({ task }: { task: Task }) {
   const [confirm, setConfirm] = useState(false);
   const done = task.status === 'done';
   const checkboxId = useId();
   return (
-    <li className="group flex items-start gap-3 border-b border-border py-2 last:border-0">
-      <input
-        id={checkboxId}
-        type="checkbox"
-        className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
-        checked={done}
-        onChange={(e) => void setTaskDone(task, e.target.checked)}
-      />
+    <li className="flex items-center gap-3 px-4 py-3.5">
+      <span className="relative grid h-7 w-7 shrink-0 place-items-center">
+        <input
+          id={checkboxId}
+          type="checkbox"
+          className="peer h-7 w-7 cursor-pointer appearance-none rounded-full border-2 border-muted bg-surface transition checked:border-ok checked:bg-ok"
+          checked={done}
+          onChange={(e) => void setTaskDone(task, e.target.checked)}
+        />
+        <Icon d={ICONS.check} className="pointer-events-none absolute h-4 w-4 text-surface opacity-0 peer-checked:opacity-100" />
+      </span>
       <div className="min-w-0 flex-1">
-        <label htmlFor={checkboxId} className={`block break-words text-sm ${done ? 'text-muted line-through' : ''}`}>
+        <label htmlFor={checkboxId} className={`block cursor-pointer break-words text-[1.0625rem] font-semibold leading-snug ${done ? 'text-muted line-through' : ''}`}>
           {task.title}
         </label>
-        <span className="text-xs text-muted">
-          {AREA_LABELS[task.area]}
-          {task.estimate_min ? ` · ${task.estimate_min} min` : ''}
+        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${AREA_DOT[task.area]}`} />
+            {AREA_LABELS[task.area]}
+            {task.estimate_min ? ` · ${task.estimate_min} min` : ''}
+          </span>
         </span>
       </div>
       {confirm ? (
-        <span className="flex gap-1">
-          <Button variant="danger" onClick={() => void deleteTask(task.id)}>
+        <span className="flex shrink-0 gap-1">
+          <Button variant="danger" className="px-3" onClick={() => void deleteTask(task.id)}>
             Usuń
           </Button>
-          <Button variant="ghost" onClick={() => setConfirm(false)}>
+          <Button variant="ghost" className="px-3" onClick={() => setConfirm(false)}>
             Anuluj
           </Button>
         </span>
       ) : (
-        <Button variant="ghost" aria-label={`Usuń zadanie: ${task.title}`} onClick={() => setConfirm(true)}>
-          Usuń
-        </Button>
+        <button
+          type="button"
+          aria-label={`Usuń zadanie: ${task.title}`}
+          onClick={() => setConfirm(true)}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-danger-soft hover:text-danger"
+        >
+          <Icon d={ICONS.trash} className="h-5 w-5" />
+        </button>
       )}
     </li>
   );
 }
 
-function Group({ title, tasks }: { title: string; tasks: Task[] }) {
+function Group({ title, tasks, tone = 'default' }: { title: string; tasks: Task[]; tone?: 'default' | 'danger' | 'done' }) {
   if (!tasks.length) return null;
+  const color = tone === 'danger' ? 'text-danger' : tone === 'done' ? 'text-ok' : 'text-fg';
   return (
-    <section className="mt-6">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-        {title} <span className="font-normal">({tasks.length})</span>
+    <section className="mt-7">
+      <h2 className={`flex items-center gap-2 px-1 text-lg font-bold ${color}`}>
+        {title}
+        <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm font-semibold text-muted">{tasks.length}</span>
       </h2>
-      <ul className="mt-2">{tasks.map((t) => <TaskItem key={t.id} task={t} />)}</ul>
+      <ul className="card mt-3 divide-y divide-border overflow-hidden">{tasks.map((t) => <TaskItem key={t.id} task={t} />)}</ul>
+    </section>
+  );
+}
+
+function Progress({ done, total }: { done: number; total: number }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const msg = total === 0 ? 'Zaplanuj na dziś 1–3 najważniejsze rzeczy.' : done === total ? 'Wszystko na dziś zrobione. Dobra robota!' : `Zostało: ${total - done}. Krok po kroku.`;
+  return (
+    <section aria-label="Postęp dnia" className="card mt-5 p-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-base font-semibold">Dzisiejszy postęp</p>
+        <p className="text-2xl font-extrabold tabular-nums">
+          {done}<span className="text-lg font-bold text-muted"> / {total}</span>
+        </p>
+      </div>
+      <div className="mt-3 h-3 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Zadania na dziś zrobione" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <div className="h-full rounded-full bg-ok transition-all" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-2 text-[0.9375rem] text-muted">{msg}</p>
     </section>
   );
 }
@@ -102,41 +149,70 @@ export function TasksPage() {
   const someday = open.filter((t) => !t.planned_for).sort(byTitle);
   const doneToday = (tasks ?? []).filter((t) => t.status === 'done' && t.done_at && localDate(new Date(t.done_at)) === today);
 
+  const WHEN: [When, string][] = [['today', 'Dziś'], ['tomorrow', 'Jutro'], ['none', 'Bez terminu']];
+  const doneCount = doneToday.filter((t) => t.planned_for !== null && t.planned_for <= today).length;
+  const totalToday = overdue.length + forToday.length + doneCount;
+
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Zadania</h1>
-      <form onSubmit={onSubmit} className="mt-4 grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[1fr_auto]" aria-label="Dodaj zadanie">
-        <label className="sr-only" htmlFor="task-title">Tytuł zadania</label>
-        <input id="task-title" className={inputClass} placeholder="Nowe zadanie…" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} autoComplete="off" />
-        <Button type="submit" variant="primary">Dodaj</Button>
-        <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <label className="sr-only" htmlFor="task-area">Obszar</label>
-          <select id="task-area" className={`${inputClass} w-auto`} value={area} onChange={(e) => setArea(e.target.value as Area)}>
-            {AREAS.map((a) => <option key={a} value={a}>{AREA_LABELS[a]}</option>)}
-          </select>
-          <label className="sr-only" htmlFor="task-when">Na kiedy</label>
-          <select id="task-when" className={`${inputClass} w-auto`} value={when} onChange={(e) => setWhen(e.target.value as When)}>
-            <option value="today">Dziś</option>
-            <option value="tomorrow">Jutro</option>
-            <option value="none">Bez terminu</option>
-          </select>
-          <label className="sr-only" htmlFor="task-estimate">Szacowany czas w minutach</label>
-          <input id="task-estimate" className={`${inputClass} w-28`} inputMode="numeric" placeholder="min" value={estimate} onChange={(e) => setEstimate(e.target.value)} />
+      <p className="px-1 text-base font-semibold text-muted first-letter:uppercase">{dayFormat.format(new Date(`${today}T12:00:00Z`))}</p>
+      <h1 className="px-1 text-3xl font-extrabold tracking-tight">Zadania</h1>
+
+      <Progress done={doneCount} total={totalToday} />
+
+      <form onSubmit={onSubmit} className="card mt-5 p-4" aria-label="Dodaj zadanie">
+        <div className="flex gap-2">
+          <label className="sr-only" htmlFor="task-title">Tytuł zadania</label>
+          <input id="task-title" className={inputClass} placeholder="Co chcesz zrobić?" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} autoComplete="off" enterKeyHint="done" />
+          <Button type="submit" variant="primary" className="shrink-0 px-4">
+            <Icon d={ICONS.plus} className="h-5 w-5" />
+            Dodaj
+          </Button>
         </div>
-        {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
+
+        <fieldset className="mt-3">
+          <legend className="sr-only">Na kiedy</legend>
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+            {WHEN.map(([value, label]) => (
+              <label key={value} className={`relative grid min-h-10 cursor-pointer place-items-center rounded-lg text-[0.9375rem] font-semibold ${when === value ? 'bg-surface text-fg shadow-sm dark:bg-accent-soft' : 'text-muted'}`}>
+                <input type="radio" name="task-when" value={value} checked={when === value} onChange={() => setWhen(value)} className="absolute inset-0 cursor-pointer opacity-0" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="mt-3 grid grid-cols-[1fr_7rem] gap-2">
+          <div>
+            <label className="mb-1 block px-1 text-sm font-semibold text-muted" htmlFor="task-area">Obszar</label>
+            <select id="task-area" className={inputClass} value={area} onChange={(e) => setArea(e.target.value as Area)}>
+              {AREAS.map((a) => <option key={a} value={a}>{AREA_LABELS[a]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block px-1 text-sm font-semibold text-muted" htmlFor="task-estimate">
+              Minuty
+            </label>
+            <input id="task-estimate" aria-label="Minuty: szacowany czas w minutach" className={inputClass} inputMode="numeric" placeholder="np. 30" value={estimate} onChange={(e) => setEstimate(e.target.value)} />
+          </div>
+        </div>
+        {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
       </form>
 
       {tasks === undefined ? (
-        <p className="mt-6 text-sm text-muted">Wczytywanie…</p>
+        <p className="mt-8 px-1 text-base text-muted">Wczytywanie…</p>
       ) : open.length === 0 && doneToday.length === 0 ? (
-        <p className="mt-6 text-sm text-muted">Brak zadań. Dodaj pierwsze powyżej.</p>
+        <div className="card mt-7 p-8 text-center">
+          <p className="text-lg font-bold">Brak zadań</p>
+          <p className="mt-1 text-base text-muted">Dodaj pierwsze zadanie powyżej. Wystarczy jedna rzecz na dziś.</p>
+        </div>
       ) : (
         <>
-          <Group title="Zaległe" tasks={overdue} />
+          <Group title="Zaległe" tasks={overdue} tone="danger" />
           <Group title="Dziś" tasks={forToday} />
           <Group title="Zaplanowane później" tasks={later} />
           <Group title="Bez terminu" tasks={someday} />
-          <Group title="Zrobione dziś" tasks={doneToday} />
+          <Group title="Zrobione dziś" tasks={doneToday} tone="done" />
         </>
       )}
     </div>

@@ -7,7 +7,7 @@ import { localDate } from '../domain/dates';
 import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 import { supabase } from '../sync/supabase';
 import { requestSync, scheduleSync } from '../sync/service';
-import { Button, inputClass, Section } from '../ui/controls';
+import { Button, inputClass, labelClass, Section } from '../ui/controls';
 import { useSyncState } from '../ui/useSyncState';
 
 function AccountSection() {
@@ -23,11 +23,11 @@ function AccountSection() {
   if (!supabase) {
     return (
       <Section title="Konto i synchronizacja" description="Serwer synchronizacji nie jest jeszcze skonfigurowany. Dane są zapisywane tylko na tym urządzeniu — rób regularnie kopię zapasową.">
-        <p className="text-sm text-muted">Konfiguracja: zmienne VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY (patrz README).</p>
+        <p className="text-[0.9375rem] text-muted">Konfiguracja: zmienne VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY (patrz README).</p>
       </Section>
     );
   }
-  if (session === undefined) return <Section title="Konto i synchronizacja"><p className="text-sm text-muted">Wczytywanie…</p></Section>;
+  if (session === undefined) return <Section title="Konto i synchronizacja"><p className="text-base text-muted">Wczytywanie…</p></Section>;
 
   async function auth(e: FormEvent, mode: 'in' | 'up') {
     e.preventDefault();
@@ -48,15 +48,15 @@ function AccountSection() {
     return (
       <Section title="Konto i synchronizacja" description="Zaloguj się, aby synchronizować dane między telefonem, tabletem i komputerem. Bez logowania aplikacja działa lokalnie.">
         <form className="grid gap-2" onSubmit={(e) => void auth(e, 'in')}>
-          <label className="text-sm" htmlFor="email">E-mail</label>
+          <label className={labelClass} htmlFor="email">E-mail</label>
           <input id="email" type="email" autoComplete="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
-          <label className="text-sm" htmlFor="password">Hasło (min. 12 znaków)</label>
+          <label className={`${labelClass} mt-2`} htmlFor="password">Hasło (min. 12 znaków)</label>
           <input id="password" type="password" autoComplete="current-password" required minLength={12} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <Button type="submit" variant="primary" disabled={busy}>Zaloguj</Button>
             <Button variant="secondary" disabled={busy || password.length < 12 || !email} onClick={(e) => void auth(e, 'up')}>Załóż konto</Button>
           </div>
-          {msg && <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-sm ${msg.kind === 'error' ? 'text-danger' : 'text-muted'}`}>{msg.text}</p>}
+          {msg && <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`mt-2 rounded-lg px-3 py-2 text-[0.9375rem] font-medium ${msg.kind === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-fg'}`}>{msg.text}</p>}
         </form>
       </Section>
     );
@@ -64,15 +64,15 @@ function AccountSection() {
 
   return (
     <Section title="Konto i synchronizacja">
-      <p className="text-sm">Zalogowano jako <strong>{session.user.email}</strong></p>
-      <p className="mt-1 text-sm text-muted">
+      <p className="text-base">Zalogowano jako <strong>{session.user.email}</strong></p>
+      <p className="mt-1 text-[0.9375rem] text-muted">
         {sync.kind === 'ok' && `Ostatnia synchronizacja: ${new Date(sync.at).toLocaleTimeString('pl-PL')}`}
         {sync.kind === 'error' && `Błąd: ${sync.message}`}
         {sync.kind === 'offline' && 'Brak połączenia — zmiany czekają w kolejce.'}
         {sync.kind === 'syncing' && 'Synchronizacja…'}
         {pending > 0 && ` · Zmian w kolejce: ${pending}`}
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => void requestSync()}>Synchronizuj teraz</Button>
         {confirmOut ? (
           <>
@@ -119,14 +119,14 @@ function BackupSection() {
 
   return (
     <Section title="Kopia zapasowa" description="Pełny eksport wszystkich danych do pliku JSON i odtworzenie z pliku. Import niczego nie usuwa — nowsza wersja rekordu wygrywa.">
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Button variant="primary" onClick={() => void doExport()}>Eksportuj dane (JSON)</Button>
         <Button onClick={() => fileRef.current?.click()}>Importuj z pliku…</Button>
         <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Plik kopii zapasowej" onChange={(e) => e.target.files?.[0] && void doImport(e.target.files[0])} />
       </div>
-      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
       {report && (
-        <p role="status" className="mt-3 text-sm">
+        <p role="status" className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[0.9375rem]">
           Dodano: {report.added}, zaktualizowano: {report.updated}, pominięto (bez zmian lub nowsze lokalnie): {report.skipped}
           {report.invalid.length > 0 && `, odrzucono jako błędne: ${report.invalid.length}`}.
         </p>
@@ -140,14 +140,16 @@ function ThemeSection() {
   const options: [ThemePref, string][] = [['system', 'Systemowy'], ['light', 'Jasny'], ['dark', 'Ciemny']];
   return (
     <Section title="Wygląd">
-      <fieldset className="flex flex-wrap gap-4">
+      <fieldset>
         <legend className="sr-only">Motyw</legend>
-        {options.map(([value, label]) => (
-          <label key={value} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="theme" value={value} checked={pref === value} onChange={() => { setPref(value); setThemePref(value); }} className="accent-[var(--accent)]" />
-            {label}
-          </label>
-        ))}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+          {options.map(([value, label]) => (
+            <label key={value} className={`relative grid min-h-11 cursor-pointer place-items-center rounded-lg text-base font-semibold ${pref === value ? 'bg-surface text-fg shadow-sm dark:bg-accent-soft' : 'text-muted'}`}>
+              <input type="radio" name="theme" value={value} checked={pref === value} onChange={() => { setPref(value); setThemePref(value); }} className="absolute inset-0 cursor-pointer opacity-0" />
+              {label}
+            </label>
+          ))}
+        </div>
       </fieldset>
     </Section>
   );
@@ -155,8 +157,8 @@ function ThemeSection() {
 
 export function SettingsPage() {
   return (
-    <div className="grid gap-4">
-      <h1 className="text-2xl font-semibold">Ustawienia</h1>
+    <div className="grid gap-5">
+      <h1 className="px-1 text-3xl font-extrabold tracking-tight">Ustawienia</h1>
       <AccountSection />
       <BackupSection />
       <ThemeSection />
