@@ -177,14 +177,14 @@ function ProfileSection() {
   if (!p) return <Section title="Mój dzień"><p className="text-base text-muted">Wczytywanie…</p></Section>;
   return (
     <Section title="Mój dzień" description="Godziny służą do sprawdzania, czy plan dnia jest realny, i do przypomnień w kalendarzu. Praca liczona jest od poniedziałku do piątku.">
-      <div key={p.id + (p.work_start ?? '') + (p.sleep_end ?? '')} className="grid gap-4">
+      <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <TimeField id="work-start" label="Praca od" value={p.work_start} onSave={(v) => void saveProfile({ work_start: v })} />
-          <TimeField id="work-end" label="Praca do" value={p.work_end} onSave={(v) => void saveProfile({ work_end: v })} />
-          <TimeField id="sleep-end" label="Pobudka" value={p.sleep_end} onSave={(v) => void saveProfile({ sleep_end: v })} />
-          <TimeField id="sleep-start" label="Sen od" value={p.sleep_start} onSave={(v) => void saveProfile({ sleep_start: v })} />
-          <TimeField id="morning" label="Poranny plan" value={p.morning_time} onSave={(v) => void saveProfile({ morning_time: v })} />
-          <TimeField id="evening" label="Zamknięcie dnia" value={p.evening_time} onSave={(v) => void saveProfile({ evening_time: v })} />
+          <TimeField key={`work-start-${p.work_start}`} id="work-start" label="Praca od" value={p.work_start} onSave={(v) => void saveProfile({ work_start: v })} />
+          <TimeField key={`work-end-${p.work_end}`} id="work-end" label="Praca do" value={p.work_end} onSave={(v) => void saveProfile({ work_end: v })} />
+          <TimeField key={`sleep-end-${p.sleep_end}`} id="sleep-end" label="Pobudka" value={p.sleep_end} onSave={(v) => void saveProfile({ sleep_end: v })} />
+          <TimeField key={`sleep-start-${p.sleep_start}`} id="sleep-start" label="Sen od" value={p.sleep_start} onSave={(v) => void saveProfile({ sleep_start: v })} />
+          <TimeField key={`morning-${p.morning_time}`} id="morning" label="Poranny plan" value={p.morning_time} onSave={(v) => void saveProfile({ morning_time: v })} />
+          <TimeField key={`evening-${p.evening_time}`} id="evening" label="Zamknięcie dnia" value={p.evening_time} onSave={(v) => void saveProfile({ evening_time: v })} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1">

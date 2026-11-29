@@ -9,6 +9,7 @@ import { Layout } from './ui/Layout';
 import { TasksPage } from './pages/TasksPage';
 import { TodayPage } from './pages/TodayPage';
 import { HabitsPage } from './pages/HabitsPage';
+import { WeekPage } from './pages/WeekPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 applyTheme();
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
       { path: 'dzis', element: <TodayPage /> },
       { path: 'zadania', element: <TasksPage /> },
       { path: 'nawyki', element: <HabitsPage /> },
+      { path: 'tydzien', element: <WeekPage /> },
       { path: 'ustawienia', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/dzis" replace /> },
     ],

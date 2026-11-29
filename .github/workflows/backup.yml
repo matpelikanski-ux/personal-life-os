@@ -1,0 +1,79 @@
+# Nocna kopia bazy i podtrzymanie projektu Supabase (darmowy plan usypia projekt po 7 dniach bez ruchu).
+# Wymagane sekrety repozytorium (Settings → Secrets and variables → Actions) — wpisuje je właściciel, nie agent:
+#   SUPABASE_URL                 adres projektu, np. https://xxxx.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY     publiczny klucz anon/publishable
+#   SUPABASE_DB_URL              (opcjonalnie, dla kopii) connection string „Session pooler” z hasłem bazy
+#   BACKUP_AGE_RECIPIENT         (opcjonalnie, dla kopii) publiczny klucz age (age1…); klucz prywatny zostaje u właściciela
+# Szczegóły i odtwarzanie: docs/BACKUP.md
+name: Kopia nocna
+
+on:
+  schedule:
+    - cron: '17 1 * * *' # 02:17 czasu polskiego zimą
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    name: Podtrzymanie Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Zapytanie do API (RLS zwraca pustą listę, ale baza jest aktywna)
+        if: env.SUPABASE_URL != '' && env.SUPABASE_KEY != ''
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/profiles?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY")
+          echo "HTTP $code"
+          test "$code" = "200"
+      - name: Brak konfiguracji
+        if: env.SUPABASE_URL == '' || env.SUPABASE_KEY == ''
+        run: echo "::warning::Brak sekretów SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY — podtrzymanie pominięte (docs/BACKUP.md)."
+
+  backup:
+    name: Zaszyfrowana kopia bazy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PGURL: ${{ secrets.SUPABASE_DB_URL }}
+      AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Brak konfiguracji
+        if: env.PGURL == '' || env.AGE_RECIPIENT == ''
+        run: echo "::warning::Brak sekretów SUPABASE_DB_URL / BACKUP_AGE_RECIPIENT — kopia pominięta (docs/BACKUP.md)."
+      - name: Zrzut schematu public (pg_dump 17)
+        if: env.PGURL != '' && env.AGE_RECIPIENT != ''
+        run: |
+          set -euo pipefail
+          docker run --rm -e PGURL postgres:17 \
+            sh -c 'pg_dump --no-owner --no-privileges --schema=public "$PGURL"' > dump.sql
+          test -s dump.sql
+          grep -q 'CREATE TABLE public.tasks' dump.sql
+          echo "Rozmiar zrzutu: $(wc -c < dump.sql) B"
+      - name: Szyfrowanie (age) i usunięcie jawnej kopii
+        if: env.PGURL != '' && env.AGE_RECIPIENT != ''
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq age >/dev/null
+          name="lifeos-$(date -u +%Y-%m-%d).sql.age"
+          age -r "$AGE_RECIPIENT" -o "$name" dump.sql
+          shred -u dump.sql
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - name: Zapis kopii (artefakt, 30 dni)
+        if: env.PGURL != '' && env.AGE_RECIPIENT != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}
+          retention-days: 30
+          if-no-files-found: error

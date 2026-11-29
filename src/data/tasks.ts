@@ -10,6 +10,7 @@ export interface NewTask {
   area: Area;
   planned_for: string | null;
   estimate_min: number | null;
+  project?: string | null;
 }
 
 export async function addTask(input: NewTask): Promise<Task> {
@@ -18,7 +19,7 @@ export async function addTask(input: NewTask): Promise<Task> {
     title: input.title,
     notes: null,
     area: input.area,
-    project: null,
+    project: input.project ?? null,
     due_date: null,
     planned_for: input.planned_for,
     estimate_min: input.estimate_min,

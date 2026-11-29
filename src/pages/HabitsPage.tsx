@@ -5,6 +5,7 @@ import { getDb } from '../db/local';
 import { ValidationError } from '../db/repo';
 import { ALL_DAYS_MASK, habitStreak, heatmapWeeks, STATUS_LABELS, WEEKDAY_SHORT, weekdayBit, type HabitStatus } from '../domain/daily';
 import { localDate, shiftDate } from '../domain/dates';
+import { habitExistsOn } from '../domain/week';
 import { AREA_LABELS, AREAS, type Area, type Habit } from '../domain/schema';
 import { Button, Icon, inputClass, labelClass } from '../ui/controls';
 import { ICONS } from '../ui/icons';
@@ -110,6 +111,7 @@ function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit;
   const grid = heatmapWeeks(today, 8);
   const days = WEEKDAY_SHORT.filter((_, i) => habit.days_mask & weekdayBit(i + 1));
   const last28 = Array.from({ length: 28 }, (_, i) => logs.get(shiftDate(today, -i)));
+  const age = Array.from({ length: 28 }, (_, i) => shiftDate(today, -i)).filter((d) => habitExistsOn(habit, d)).length;
   const doneCount = last28.filter((s) => s === 'full' || s === 'minimal').length;
 
   return (
@@ -133,13 +135,13 @@ function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit;
         </dl>
       )}
       <div className="mt-4">
-        <p className="mb-2 text-sm font-semibold text-muted">Ostatnie 8 tygodni · zrobione {doneCount} z 28 ostatnich dni</p>
-        <div className="flex gap-1" role="img" aria-label={`Heatmapa nawyku ${habit.name}: zrobione ${doneCount} z ostatnich 28 dni`}>
+        <p className="mb-2 text-sm font-semibold text-muted">Ostatnie 8 tygodni · zrobione {doneCount} z {age} ostatnich dni</p>
+        <div className="flex gap-1" role="img" aria-label={`Heatmapa nawyku ${habit.name}: zrobione ${doneCount} z ostatnich ${age} dni`}>
           {grid.map((week, w) => (
             <div key={w} className="grid gap-1">
               {week.map((date, d) => {
                 if (!date) return <span key={d} className="h-[18px] w-[18px] rounded-[4px]" />;
-                const due = (habit.days_mask & weekdayBit(d + 1)) !== 0;
+                const due = (habit.days_mask & weekdayBit(d + 1)) !== 0 && habitExistsOn(habit, date);
                 const s = logs.get(date);
                 const cls = s ? CELL[s] : due ? CELL.none : CELL.off;
                 return <span key={d} title={`${date}: ${s ? STATUS_LABELS[s] : due ? 'brak wpisu' : 'dzień wolny'}`} className={`h-[18px] w-[18px] rounded-[4px] ${cls} ${date === today ? 'ring-2 ring-accent' : ''}`} />;

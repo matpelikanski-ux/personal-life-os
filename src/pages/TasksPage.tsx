@@ -6,6 +6,7 @@ import { ValidationError } from '../db/repo';
 import { localDate, shiftDate } from '../domain/dates';
 import { AREA_LABELS, AREAS, type Area, type Task } from '../domain/schema';
 import { Button, Icon, inputClass } from '../ui/controls';
+import { ImportPanel } from './ImportPanel';
 import { ICONS } from '../ui/icons';
 
 type When = 'today' | 'tomorrow' | 'none';
@@ -212,6 +213,8 @@ export function TasksPage() {
         </div>
         {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
       </form>
+
+      <ImportPanel />
 
       {tasks === undefined ? (
         <p className="mt-8 px-1 text-base text-muted">Wczytywanie…</p>

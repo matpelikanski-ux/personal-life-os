@@ -8,6 +8,7 @@ const NAV = [
   { to: '/dzis', label: 'Dziś', icon: ICONS.today },
   { to: '/zadania', label: 'Zadania', icon: ICONS.tasks },
   { to: '/nawyki', label: 'Nawyki', icon: ICONS.habits },
+  { to: '/tydzien', label: 'Tydzień', icon: ICONS.week },
   { to: '/ustawienia', label: 'Ustawienia', icon: ICONS.settings },
 ];
 

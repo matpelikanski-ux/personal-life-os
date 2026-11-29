@@ -95,7 +95,7 @@ test('nawigacja, motyw ciemny i brak poziomego przewijania', async ({ page }) =>
 for (const theme of ['light', 'dark'] as const) {
   test(`dostępność WCAG 2.2 AA (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    for (const path of ['/nawyki', '/dzis', '/zadania', '/ustawienia']) {
+    for (const path of ['/nawyki', '/dzis', '/zadania', '/tydzien', '/ustawienia']) {
       await page.goto(path);
       if (path === '/nawyki') {
         await page.getByLabel('Nazwa').fill('Czytanie');
@@ -112,6 +112,12 @@ for (const theme of ['light', 'dark'] as const) {
       if (path === '/zadania') {
         await page.getByLabel('Tytuł zadania').fill('Zadanie testowe');
         await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
+        await page.getByText('Wklej listę z Claude / ChatGPT').click();
+      }
+      if (path === '/tydzien') {
+        await page.getByLabel('Nowy cel').fill('Cel testowy');
+        await page.getByRole('button', { name: 'Dodaj cel' }).click();
+        await expect(page.getByText('Cel testowy', { exact: true })).toBeVisible();
       }
       const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       expect(res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
@@ -163,5 +169,75 @@ test('pętla dnia: priorytety, działanie 1%, nawyk, wynik i zamknięcie dnia', 
   await expect(page.getByText('4/5')).toBeVisible();
 
   await nav.getByRole('link', { name: 'Nawyki' }).click();
-  await expect(page.getByText('zrobione 1 z 28 ostatnich dni')).toBeVisible();
+  await expect(page.getByText('zrobione 1 z 1 ostatnich dni')).toBeVisible();
+});
+
+test('plan dnia: godziny w profilu, przeciążenie i przenoszenie na jutro', async ({ page }) => {
+  await page.goto('/ustawienia');
+  for (const [label, v] of [['Praca od', '08:00'], ['Praca do', '16:00'], ['Pobudka', '07:00'], ['Sen od', '23:00']] as const) {
+    await page.getByLabel(label).fill(v);
+    await page.getByLabel(label).blur();
+  }
+  await page.goto('/zadania');
+  await page.getByLabel('Tytuł zadania').fill('Wielki projekt');
+  await page.getByLabel('Szacowany czas w minutach').fill('1000');
+  await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
+  await expect(page.getByText('Wielki projekt')).toBeVisible();
+  await page.goto('/dzis');
+  await expect(page.getByText('Plan jest większy niż dostępny czas')).toBeVisible();
+  await expect(page.getByText('Dzisiejszy plan przekracza dostępny czas.')).toBeVisible();
+
+  await page.goto('/zadania');
+  await page.getByRole('button', { name: 'Przenieś na jutro: Wielki projekt' }).click();
+  await expect(page.getByText('przeniesione 1×')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Zaplanowane później/ })).toBeVisible();
+  await page.goto('/dzis');
+  await expect(page.getByText('Plan jest większy niż dostępny czas')).toHaveCount(0);
+});
+
+test('import listy z ChatGPT z podglądem', async ({ page }) => {
+  await page.goto('/zadania');
+  await page.getByText('Wklej listę z Claude / ChatGPT').click();
+  await page.getByLabel('Lista zadań').fill('## Plan\n1. **Oferta PFG** (45 min) #biznes\n2. Trening U12\n- [x] Zrobione');
+  await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
+  const preview = page.getByRole('list', { name: 'Podgląd importu' });
+  await expect(preview.getByRole('checkbox')).toHaveCount(2);
+  await preview.getByRole('checkbox', { name: /Trening U12/ }).uncheck();
+  await page.getByLabel('Termin domyślny').selectOption('today');
+  await page.getByRole('button', { name: 'Dodaj 1 zadań' }).click();
+  await expect(page.getByText('Dodano zadań: 1.')).toBeVisible();
+  await expect(page.getByText('Biznes / PFG · 45 min')).toBeVisible();
+  await expect(page.getByText('Trening U12')).toHaveCount(0);
+});
+
+test('tydzień: cele kwartalne (maks. 3) i usprawnienie', async ({ page }) => {
+  await page.goto('/tydzien');
+  await expect(page.getByRole('heading', { name: 'Tydzień', exact: true })).toBeVisible();
+  for (const g of ['Cel A', 'Cel B', 'Cel C']) {
+    await page.getByLabel('Nowy cel').fill(g);
+    await page.getByRole('button', { name: 'Dodaj cel' }).click();
+    await expect(page.getByText(g, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByLabel('Nowy cel')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Osiągnięty' }).first().click();
+  await expect(page.getByLabel('Nowy cel')).toBeVisible();
+
+  await page.getByLabel('Co zmienię w kolejnym tygodniu?').fill('Telefon poza sypialnią');
+  await page.getByRole('button', { name: 'Zapisz usprawnienie' }).click();
+  await expect(page.getByText('Na kolejny tydzień:')).toBeVisible();
+});
+
+test('przypomnienia: plik kalendarza ICS', async ({ page }) => {
+  await page.goto('/ustawienia');
+  await expect(page.getByRole('button', { name: 'Pobierz przypomnienia (.ics)' })).toBeDisabled();
+  await page.getByLabel('Poranny plan').fill('06:30');
+  await page.getByLabel('Poranny plan').blur();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Pobierz przypomnienia (.ics)' }).click();
+  const file = await (await download).path();
+  const { readFileSync } = await import('node:fs');
+  const ics = readFileSync(file, 'utf8');
+  expect(ics).toContain('DTSTART;TZID=Europe/Warsaw:');
+  expect(ics).toContain('T063000');
+  expect(ics).toContain('SUMMARY:Daily 1%: plan dnia');
 });
