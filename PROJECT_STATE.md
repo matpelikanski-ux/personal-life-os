@@ -3,7 +3,7 @@
 _Ostatnia aktualizacja: 2026-11-29_
 
 ## Aktualny etap
-**Etap 1 – Fundament** (wersja Daily 1% Lite). Kolejny: Etap 2 – Pętla Daily 1%.
+**Etap 2 – Pętla Daily 1%, część 1** (ekran „Dziś”, nawyki, tryby dnia, Daily Score, zamknięcie dnia). Etap 1 zakończony i wdrożony na Cloudflare Pages.
 
 Plan Lite: Etap 1 Fundament → Etap 2 Pętla Daily 1% (ekran Dziś, nawyki, tryby dnia, poranek, zamknięcie dnia, Daily Score, heatmapa) → Etap 3 Tydzień i wdrożenie (przegląd tygodnia, cele kwartalne, import Claude/ChatGPT, przypomnienia ICS, kopia nocna, wdrożenie Cloudflare Pages).
 
@@ -44,4 +44,4 @@ Plan Lite: Etap 1 Fundament → Etap 2 Pętla Daily 1% (ekran Dziś, nawyki, try
 ## Kolejne zadania
 1. Mateusz: utworzyć prywatne repo `life-os` i projekt Supabase (Frankfurt, bez karty), uruchomić migrację w SQL Editor, przekazać Project URL + klucz anon.
 2. Test synchronizacji na żywym Supabase (2 przeglądarki) i poprawki.
-3. Etap 2: ekran „Dziś”, nawyki i wpisy, tryby dnia, rytuał poranny i wieczorny, Daily Score (40/40/20), heatmapa, kontrola realności planu (bufor 20%).
+3. Etap 2, część 2: kontrola realności planu (wolny czas z profilu minus bufor 20%), ostrzeżenia (zadanie przeniesione 3 razy, nawyk pominięty 3 dni z rzędu), edycja nawyków i kolejność, historia wyników dni.

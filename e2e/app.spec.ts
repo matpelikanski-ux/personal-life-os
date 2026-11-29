@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from './fixtures';
 
 test('dodanie zadania, zapis po przeładowaniu i odhaczenie', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/zadania');
   await expect(page.getByRole('heading', { name: 'Zadania' })).toBeVisible();
   await page.getByLabel('Tytuł zadania').fill('Konspekt treningu U12');
   await page.getByLabel('Szacowany czas w minutach').fill('30');
@@ -95,14 +95,73 @@ test('nawigacja, motyw ciemny i brak poziomego przewijania', async ({ page }) =>
 for (const theme of ['light', 'dark'] as const) {
   test(`dostępność WCAG 2.2 AA (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    for (const path of ['/zadania', '/ustawienia']) {
+    for (const path of ['/nawyki', '/dzis', '/zadania', '/ustawienia']) {
       await page.goto(path);
+      if (path === '/nawyki') {
+        await page.getByLabel('Nazwa').fill('Czytanie');
+        await page.getByLabel('Wersja pełna').fill('20 stron');
+        await page.getByRole('button', { name: 'Dodaj nawyk' }).click();
+        await expect(page.getByRole('heading', { name: 'Czytanie' })).toBeVisible();
+      }
+      if (path === '/dzis') {
+        await page.getByLabel('Nowy priorytet').fill('Priorytet testowy');
+        await page.getByRole('button', { name: 'Dodaj priorytet' }).click();
+        await page.getByRole('button', { name: 'Pełne' }).click();
+        await expect(page.getByRole('button', { name: 'Pełne' })).toHaveAttribute('aria-pressed', 'true');
+      }
       if (path === '/zadania') {
         await page.getByLabel('Tytuł zadania').fill('Zadanie testowe');
-        await page.getByRole('button', { name: 'Dodaj' }).click();
+        await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
       }
       const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       expect(res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
     }
   });
 }
+
+test('pętla dnia: priorytety, działanie 1%, nawyk, wynik i zamknięcie dnia', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/dzis$/);
+  await expect(page.getByRole('heading', { name: 'Dziś', exact: true })).toBeVisible();
+  await expect(page.getByText('Brak nawyków na dziś')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Dodaj pierwszy nawyk' }).click();
+  await page.getByLabel('Nazwa').fill('Czytanie');
+  await page.getByLabel('Wersja pełna').fill('20 stron');
+  await page.getByLabel('Wersja minimum').fill('1 strona');
+  await page.getByRole('button', { name: 'Dodaj nawyk' }).click();
+  await expect(page.getByRole('heading', { name: 'Czytanie' })).toBeVisible();
+
+  const nav = page.getByRole('navigation', { name: /Główna/ }).filter({ visible: true });
+  await nav.getByRole('link', { name: 'Dziś' }).click();
+
+  for (const t of ['Trening U12', 'Oferta PFG', 'Spacer']) {
+    await page.getByLabel('Nowy priorytet').fill(t);
+    await page.getByRole('button', { name: 'Dodaj priorytet' }).click();
+    await expect(page.getByText(t)).toBeVisible();
+  }
+  await expect(page.getByLabel('Nowy priorytet')).toHaveCount(0); // limit 3 priorytetów
+
+  await page.getByRole('checkbox', { name: 'Zrobione: Trening U12' }).click();
+  await page.getByLabel('Działanie 1% na dziś').fill('10 stron książki');
+  await page.getByLabel('Działanie 1% na dziś').press('Enter');
+  await page.getByRole('checkbox', { name: 'Działanie 1% zrobione' }).click();
+  await page.getByRole('button', { name: 'Minimum' }).click();
+  // priorytety 1/3·40 + nawyk 0.5·40 + 1%·20 = 13.3 + 20 + 20 = 53
+  await expect(page.getByLabel('Daily Score: 53 na 100')).toBeVisible();
+
+  await page.getByText('Ograniczony').click();
+  await expect(page.getByText('Minimum: 1 strona')).toBeVisible();
+  await expect(page.getByLabel('Daily Score: 73 na 100')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('Daily Score: 73 na 100')).toBeVisible();
+  await page.getByRole('radio', { name: '4' }).check({ force: true });
+  await page.getByLabel('Co dziś zrobiłem dobrze?').fill('Zrobiłem trening');
+  await page.getByRole('button', { name: /Zamknij dzień/ }).click();
+  await expect(page.getByRole('heading', { name: 'Dzień zamknięty' })).toBeVisible();
+  await expect(page.getByText('4/5')).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Nawyki' }).click();
+  await expect(page.getByText('zrobione 1 z 28 ostatnich dni')).toBeVisible();
+});

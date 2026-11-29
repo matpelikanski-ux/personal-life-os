@@ -7,6 +7,8 @@ import { applyTheme, watchSystemTheme } from './lib/theme';
 import { startSyncService } from './sync/service';
 import { Layout } from './ui/Layout';
 import { TasksPage } from './pages/TasksPage';
+import { TodayPage } from './pages/TodayPage';
+import { HabitsPage } from './pages/HabitsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 applyTheme();
@@ -20,10 +22,12 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/zadania" replace /> },
+      { index: true, element: <Navigate to="/dzis" replace /> },
+      { path: 'dzis', element: <TodayPage /> },
       { path: 'zadania', element: <TasksPage /> },
+      { path: 'nawyki', element: <HabitsPage /> },
       { path: 'ustawienia', element: <SettingsPage /> },
-      { path: '*', element: <Navigate to="/zadania" replace /> },
+      { path: '*', element: <Navigate to="/dzis" replace /> },
     ],
   },
 ]);

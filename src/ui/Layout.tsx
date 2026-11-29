@@ -5,7 +5,9 @@ import { SyncBadge } from './SyncBadge';
 import { UpdateBanner } from './UpdateBanner';
 
 const NAV = [
+  { to: '/dzis', label: 'Dziś', icon: ICONS.today },
   { to: '/zadania', label: 'Zadania', icon: ICONS.tasks },
+  { to: '/nawyki', label: 'Nawyki', icon: ICONS.habits },
   { to: '/ustawienia', label: 'Ustawienia', icon: ICONS.settings },
 ];
 
@@ -56,19 +58,19 @@ export function Layout() {
         </main>
         <nav
           aria-label="Główna (mobilna)"
-          className="fixed inset-x-0 bottom-0 z-10 flex gap-2 border-t border-border bg-surface px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"
+          className="fixed inset-x-0 bottom-0 z-10 flex gap-1 border-t border-border bg-surface px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"
         >
           {NAV.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               className={({ isActive }) =>
-                `flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-sm ${isActive ? 'font-bold text-fg' : 'font-medium text-muted'}`
+                `flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[0.8125rem] ${isActive ? 'font-bold text-fg' : 'font-medium text-muted'}`
               }
             >
               {({ isActive }) => (
                 <>
-                  <span className={`grid h-8 w-16 place-items-center rounded-full ${isActive ? 'bg-accent-soft text-accent' : ''}`}>
+                  <span className={`grid h-8 w-14 place-items-center rounded-full ${isActive ? 'bg-accent-soft text-accent' : ''}`}>
                     <Icon d={n.icon} />
                   </span>
                   {n.label}
