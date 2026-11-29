@@ -24,6 +24,8 @@ import { Button, Icon, inputClass, labelClass } from '../ui/controls';
 import { ICONS } from '../ui/icons';
 import { Segmented } from '../ui/Segmented';
 import { ScoreRing } from './today/ScoreRing';
+import { useDayCalendar } from '../data/calendar';
+import { CalendarCard } from '../ui/CalendarCard';
 
 const dayFormat = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' });
 const MODES: [DayMode, string][] = [
@@ -267,6 +269,9 @@ function PlanCard({ openCount, check, hasHours }: { openCount: number; check: Re
         {check.work && <BucketRow label="Praca" b={check.work} />}
         <BucketRow label={check.work ? 'Czas wolny' : 'Zaplanowane zadania'} b={check.free} />
       </div>
+      {check.busy.work + check.busy.free > 0 && (
+        <p className="mt-3 text-[0.9375rem] text-muted">Wydarzenia z kalendarza zajmują {formatMinutes(check.busy.work + check.busy.free)} i są już odjęte od dostępnego czasu.</p>
+      )}
       {check.overloaded && (
         <p role="status" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">
           Plan jest większy niż dostępny czas (z buforem). Przenieś część zadań na jutro.
@@ -344,6 +349,7 @@ export function TodayPage() {
   const today = localDate();
   const db = getDb();
   const profile = useProfile();
+  const cal = useDayCalendar(today);
   const data = useLiveQuery(async () => {
     const [day, tasks, habits, logs, pastDays] = await Promise.all([
       db.days.get(today),
@@ -374,7 +380,7 @@ export function TodayPage() {
   const parts = dailyScore({ day, priorityTasks: data.tasks, habits: dueHabits, logs: todayLogs });
   const todayTasks = data.tasks.filter((t) => t.planned_for === today || (t.status === 'open' && t.planned_for !== null && t.planned_for < today));
   const openToday = todayTasks.filter((t) => t.status === 'open');
-  const check = planCheck(profile, todayTasks, today);
+  const check = planCheck(profile, todayTasks, today, cal.events);
   const hasHours = !!(profile.sleep_start && profile.sleep_end);
   const warnings: string[] = [];
   if (check.overloaded) warnings.push('Dzisiejszy plan przekracza dostępny czas.');
@@ -430,6 +436,7 @@ export function TodayPage() {
       <OnePercent today={today} day={day} recent={recent} />
       <Habits today={today} mode={day.mode} habits={dueHabits} logs={logsToday} streaks={streaks} />
 
+      {cal.configured && <CalendarCard day={cal.day} events={cal.events} loading={cal.loading} error={cal.error} onRefresh={() => void cal.refresh()} />}
       <PlanCard openCount={openToday.length} check={check} hasHours={hasHours} />
 
       <CloseDay key={`${today}-${day.closed_at ?? 'open'}`} today={today} day={day} score={parts.score} />

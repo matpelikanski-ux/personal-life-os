@@ -3,6 +3,7 @@ import { Icon } from './controls';
 import { ICONS } from './icons';
 import { SyncBadge } from './SyncBadge';
 import { UpdateBanner } from './UpdateBanner';
+import { VoiceButton } from './VoiceButton';
 
 const NAV = [
   { to: '/dzis', label: 'Dziś', icon: ICONS.today },
@@ -57,6 +58,7 @@ export function Layout() {
         <main id="tresc" className="mx-auto w-full max-w-2xl flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-10">
           <Outlet />
         </main>
+        <VoiceButton />
         <nav
           aria-label="Główna (mobilna)"
           className="fixed inset-x-0 bottom-0 z-10 flex gap-1 border-t border-border bg-surface px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"

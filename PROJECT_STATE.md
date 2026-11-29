@@ -1,9 +1,11 @@
 # PROJECT_STATE
 
-_Ostatnia aktualizacja: 2026-11-29_
+_Ostatnia aktualizacja: 2026-11-30_
 
 ## Aktualny etap
 **Etapy 1–3 wersji Daily 1% Lite zrealizowane** (PR #3). Do zrobienia po stronie właściciela: sekrety dla kopii nocnej (docs/BACKUP.md), test synchronizacji na dwóch urządzeniach.
+
+Dodatki po Lite (decyzja Mateusza 2026-11-29): **Kalendarz Google** (`src/lib/gcal.ts`, `src/domain/calendar.ts`, docs/GOOGLE_CALENDAR.md; wymaga Client ID z Google Cloud) i **komendy głosowe** (`src/domain/voice.ts`, `src/data/voice.ts`, `src/ui/VoiceButton.tsx`; domyślnie wyłączone, bo Chrome na Androidzie wysyła mowę do Google).
 
 Plan Lite: Etap 1 Fundament → Etap 2 Pętla Daily 1% (ekran Dziś, nawyki, tryby dnia, poranek, zamknięcie dnia, Daily Score, heatmapa) → Etap 3 Tydzień i wdrożenie (przegląd tygodnia, cele kwartalne, import Claude/ChatGPT, przypomnienia ICS, kopia nocna, wdrożenie Cloudflare Pages).
 

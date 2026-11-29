@@ -1,6 +1,7 @@
 import { isoWeekday, shiftDate } from './dates';
 import { isHabitDue, type HabitStatus } from './daily';
 import type { Habit, Profile, Task } from './schema';
+import { busyMinutes, type CalEvent } from './calendar';
 
 export const DEFAULT_PROFILE: Omit<Profile, 'updated_at' | 'deleted_at'> = {
   id: 'profile',
@@ -37,28 +38,40 @@ export interface Bucket {
 export interface PlanCheck {
   work: Bucket | null;
   free: Bucket;
+  /** Minuty zajęte przez wydarzenia z kalendarza (w pracy i poza nią). */
+  busy: { work: number; free: number };
   overloaded: boolean;
 }
 
 /**
  * Kontrola realności planu: zadania z obszaru „Praca” porównujemy z godzinami pracy,
- * pozostałe z czasem wolnym (czas czuwania minus praca). Z obu odejmujemy bufor z profilu.
+ * pozostałe z czasem wolnym (czas czuwania minus praca). Wydarzenia z kalendarza zmniejszają dostępny czas
+ * w oknie, w którym się odbywają. Z obu odejmujemy bufor z profilu.
  */
-export function planCheck(profile: Pick<Profile, 'work_start' | 'work_end' | 'sleep_start' | 'sleep_end' | 'buffer_pct'>, tasks: Pick<Task, 'area' | 'estimate_min' | 'status'>[], date: string): PlanCheck {
+export function planCheck(
+  profile: Pick<Profile, 'work_start' | 'work_end' | 'sleep_start' | 'sleep_end' | 'buffer_pct'>,
+  tasks: Pick<Task, 'area' | 'estimate_min' | 'status'>[],
+  date: string,
+  events: readonly CalEvent[] = [],
+): PlanCheck {
   const open = tasks.filter((t) => t.status === 'open');
   const sum = (list: typeof open) => list.reduce((s, t) => s + (t.estimate_min ?? 0), 0);
   const keep = 1 - profile.buffer_pct / 100;
   const workSpan = isWorkday(date) && profile.work_start && profile.work_end ? span(profile.work_start, profile.work_end) : 0;
   const awake = profile.sleep_start && profile.sleep_end ? span(profile.sleep_end, profile.sleep_start) : null;
 
+  const busyWork = workSpan ? busyMinutes(events, profile.work_start!, profile.work_end!) : 0;
+  const busyAwake = awake === null ? 0 : busyMinutes(events, profile.sleep_end!, profile.sleep_start!);
+  const busyFree = Math.max(0, busyAwake - busyWork);
+
   const workTasks = open.filter((t) => t.area === 'praca');
   const otherTasks = open.filter((t) => t.area !== 'praca');
-  const work: Bucket | null = workSpan ? { planned: sum(workTasks), capacity: Math.floor(workSpan * keep) } : null;
+  const work: Bucket | null = workSpan ? { planned: sum(workTasks), capacity: Math.max(0, Math.floor((workSpan - busyWork) * keep)) } : null;
   // Bez godzin pracy zadania „Praca” liczą się do czasu wolnego.
   const freePlanned = work ? sum(otherTasks) : sum(open);
-  const free: Bucket = { planned: freePlanned, capacity: awake === null ? null : Math.max(0, Math.floor((awake - workSpan) * keep)) };
+  const free: Bucket = { planned: freePlanned, capacity: awake === null ? null : Math.max(0, Math.floor((awake - workSpan - busyFree) * keep)) };
   const over = (b: Bucket | null) => !!b && b.capacity !== null && b.planned > b.capacity;
-  return { work, free, overloaded: over(work) || over(free) };
+  return { work, free, busy: { work: busyWork, free: busyFree }, overloaded: over(work) || over(free) };
 }
 
 export type Warning =

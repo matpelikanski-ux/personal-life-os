@@ -13,6 +13,9 @@ import { saveProfile, useProfile } from '../data/profile';
 import { downloadIcs } from '../lib/ics';
 import { WEEKDAY_SHORT } from '../domain/daily';
 import { useSyncState } from '../ui/useSyncState';
+import { setVoiceEnabled, speechSupported, voiceEnabled } from '../lib/speech';
+import { VOICE_EXAMPLES } from '../data/voice';
+import { forgetCalendar, getClientId, isValidClientId, refreshDay, setClientId } from '../lib/gcal';
 
 /** Adres, na który ma wrócić link z maila: zawsze bieżąca wersja aplikacji (produkcja lub podgląd). */
 const redirectTo = () => `${window.location.origin}/ustawienia`;
@@ -218,6 +221,87 @@ function RemindersSection() {
   );
 }
 
+function CalendarSection() {
+  const [saved, setSaved] = useState(getClientId());
+  const [value, setValue] = useState(saved);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (!isValidClientId(value)) {
+      setMsg({ ok: false, text: 'To nie wygląda na Client ID. Powinien kończyć się na „.apps.googleusercontent.com”.' });
+      return;
+    }
+    setClientId(value);
+    setSaved(value.trim());
+    setMsg({ ok: true, text: 'Zapisano. Teraz kliknij „Połącz i sprawdź”.' });
+  }
+
+  async function connect() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const day = await refreshDay(localDate());
+      setMsg({ ok: true, text: `Połączono. Wydarzenia na dziś: ${day.events.length}.` });
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Nie udało się połączyć.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section
+      title="Kalendarz Google"
+      description="Pokazuje dzisiejsze wydarzenia na ekranie Dziś i odejmuje je od czasu w planie. Zadanie możesz dodać do kalendarza przyciskiem przy zadaniu. Połączenie działa w przeglądarce, bez naszego serwera; Google prosi o potwierdzenie mniej więcej co godzinę."
+    >
+      <form onSubmit={save} className="grid gap-2" aria-label="Client ID Google">
+        <label className={labelClass} htmlFor="gcal-client">Client ID (z Google Cloud)</label>
+        <input id="gcal-client" className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} placeholder="1234…apps.googleusercontent.com" autoComplete="off" spellCheck={false} />
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="submit">Zapisz</Button>
+          <Button variant="primary" disabled={!saved || busy} onClick={() => void connect()}>{busy ? 'Łączę…' : 'Połącz i sprawdź'}</Button>
+        </div>
+      </form>
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`mt-3 rounded-lg px-3 py-2 text-[0.9375rem] font-medium ${msg.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{msg.text}</p>}
+      {saved && (
+        <Button variant="ghost" className="mt-2" onClick={() => { forgetCalendar(); setSaved(''); setValue(''); setMsg({ ok: true, text: 'Odłączono kalendarz na tym urządzeniu.' }); }}>
+          Odłącz na tym urządzeniu
+        </Button>
+      )}
+      <p className="mt-2 text-sm text-muted">Client ID nie jest hasłem. Jest zapisany tylko na tym urządzeniu. Instrukcja: docs/GOOGLE_CALENDAR.md w repozytorium.</p>
+    </Section>
+  );
+}
+
+function VoiceSection() {
+  const supported = speechSupported();
+  const [on, setOn] = useState(() => voiceEnabled());
+  return (
+    <Section
+      title="Komendy głosowe"
+      description="Przycisk mikrofonu na każdym ekranie: dodawanie, odhaczanie, przenoszenie i usuwanie zadań, nawyki i tryb dnia. Każdą zmianę potwierdzasz słowem „tak” albo przyciskiem."
+    >
+      <p className="mb-3 rounded-lg bg-surface-2 px-3 py-2 text-[0.9375rem]">
+        <strong>Prywatność:</strong> Chrome na Androidzie zamienia mowę na tekst na serwerach Google. To, co powiesz, trafia do tej usługi. Polecenie rozpoznaje już sama aplikacja, bez AI. Domyślnie wyłączone.
+      </p>
+      {supported ? (
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base font-semibold">
+          <input type="checkbox" className="h-6 w-6 accent-[var(--accent)]" checked={on} onChange={(e) => { setOn(e.target.checked); setVoiceEnabled(e.target.checked); }} />
+          Włącz komendy głosowe na tym urządzeniu
+        </label>
+      ) : (
+        <p className="text-[0.9375rem] text-muted">Ta przeglądarka nie obsługuje rozpoznawania mowy. Użyj Chrome na Androidzie lub komputerze.</p>
+      )}
+      <details className="mt-3 text-[0.9375rem]">
+        <summary className="cursor-pointer font-semibold">Przykładowe polecenia</summary>
+        <ul className="mt-2 list-disc pl-5 text-muted">{VOICE_EXAMPLES.map((e) => <li key={e}>„{e}”</li>)}</ul>
+      </details>
+    </Section>
+  );
+}
+
 function ThemeSection() {
   const [pref, setPref] = useState<ThemePref>(getThemePref());
   const options: [ThemePref, string][] = [['system', 'Systemowy'], ['light', 'Jasny'], ['dark', 'Ciemny']];
@@ -245,6 +329,8 @@ export function SettingsPage() {
       <AccountSection />
       <ProfileSection />
       <RemindersSection />
+      <CalendarSection />
+      <VoiceSection />
       <BackupSection />
       <ThemeSection />
     </div>

@@ -8,6 +8,7 @@ import { AREA_LABELS, AREAS, type Area, type Task } from '../domain/schema';
 import { Button, Icon, inputClass } from '../ui/controls';
 import { ImportPanel } from './ImportPanel';
 import { ICONS } from '../ui/icons';
+import { addEvent, getClientId } from '../lib/gcal';
 
 type When = 'today' | 'tomorrow' | 'none';
 
@@ -25,12 +26,62 @@ const AREA_DOT: Record<Area, string> = {
 
 const dayFormat = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' });
 
+function ToCalendar({ task, today, onClose }: { task: Task; today: string; onClose: () => void }) {
+  const [date, setDate] = useState(task.planned_for && task.planned_for >= today ? task.planned_for : task.due_date && task.due_date >= today ? task.due_date : today);
+  const [time, setTime] = useState('09:00');
+  const [minutes, setMinutes] = useState(String(task.estimate_min || 30));
+  const [state, setState] = useState<{ busy: boolean; msg: string | null; ok: boolean }>({ busy: false, msg: null, ok: false });
+  const p = `cal-${task.id}`;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const m = Number(minutes);
+    if (!/^\d{2}:\d{2}$/.test(time) || !Number.isInteger(m) || m < 5 || m > 1440) {
+      setState({ busy: false, ok: false, msg: 'Podaj godzinę i czas trwania (5–1440 min).' });
+      return;
+    }
+    setState({ busy: true, ok: false, msg: null });
+    try {
+      await addEvent(task.title, date, time, m);
+      setState({ busy: false, ok: true, msg: 'Dodano do Kalendarza Google.' });
+    } catch (err) {
+      setState({ busy: false, ok: false, msg: err instanceof Error ? err.message : 'Nie udało się dodać.' });
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="mt-1 grid basis-full gap-2 rounded-xl bg-surface-2 p-3" aria-label={`Do kalendarza: ${task.title}`}>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="grid gap-1">
+          <label className="text-sm font-semibold" htmlFor={`${p}-d`}>Dzień</label>
+          <input id={`${p}-d`} type="date" className={inputClass} value={date} min={today} onChange={(e) => setDate(e.target.value || today)} />
+        </div>
+        <div className="grid gap-1">
+          <label className="text-sm font-semibold" htmlFor={`${p}-t`}>Godzina</label>
+          <input id={`${p}-t`} type="time" className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
+        </div>
+        <div className="grid gap-1">
+          <label className="text-sm font-semibold" htmlFor={`${p}-m`}>Czas (min)</label>
+          <input id={`${p}-m`} inputMode="numeric" className={inputClass} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+        </div>
+      </div>
+      {state.msg && <p role={state.ok ? 'status' : 'alert'} className={`rounded-lg px-3 py-2 text-[0.9375rem] font-medium ${state.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{state.msg}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        {state.ok ? <span /> : <Button type="submit" variant="primary" disabled={state.busy}>{state.busy ? 'Dodaję…' : 'Dodaj do kalendarza'}</Button>}
+        <Button onClick={onClose}>{state.ok ? 'Zamknij' : 'Anuluj'}</Button>
+      </div>
+    </form>
+  );
+}
+
 function TaskItem({ task, today }: { task: Task; today: string }) {
   const [confirm, setConfirm] = useState(false);
+  const [toCal, setToCal] = useState(false);
+  const calendarOn = !!getClientId();
   const done = task.status === 'done';
   const checkboxId = useId();
   return (
-    <li className="flex items-center gap-3 px-4 py-3.5">
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3.5">
       <span className="relative grid h-7 w-7 shrink-0 place-items-center">
         <input
           id={checkboxId}
@@ -76,6 +127,18 @@ function TaskItem({ task, today }: { task: Task; today: string }) {
             <Icon d={ICONS.tomorrow} className="h-5 w-5" />
           </button>
         )}
+        {!done && calendarOn && (
+          <button
+            type="button"
+            aria-label={`Dodaj do kalendarza: ${task.title}`}
+            title="Do kalendarza"
+            aria-expanded={toCal}
+            onClick={() => setToCal((v) => !v)}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg"
+          >
+            <Icon d={ICONS.week} className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Usuń zadanie: ${task.title}`}
@@ -86,6 +149,7 @@ function TaskItem({ task, today }: { task: Task; today: string }) {
         </button>
         </>
       )}
+      {toCal && <ToCalendar task={task} today={today} onClose={() => setToCal(false)} />}
     </li>
   );
 }
