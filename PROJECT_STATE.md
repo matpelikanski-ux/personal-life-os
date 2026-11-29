@@ -1,9 +1,11 @@
 # PROJECT_STATE
 
-_Ostatnia aktualizacja: 2026-11-29_
+_Ostatnia aktualizacja: 2026-11-30_
 
 ## Aktualny etap
 **Etapy 1–3 wersji Daily 1% Lite zrealizowane** (PR #3). Do zrobienia po stronie właściciela: sekrety dla kopii nocnej (docs/BACKUP.md), test synchronizacji na dwóch urządzeniach.
+
+Dodatek po Lite: **Test Shugyō** (100 dni jednego nawyku, twardy reset), `src/domain/shugyo.ts`, `src/ui/ShugyoPanel.tsx`. Wymaga migracji `20261130000000_shugyo.sql` w Supabase przed wdrożeniem (inaczej wysyłka nawyków na serwer zostanie odrzucona).
 
 Plan Lite: Etap 1 Fundament → Etap 2 Pętla Daily 1% (ekran Dziś, nawyki, tryby dnia, poranek, zamknięcie dnia, Daily Score, heatmapa) → Etap 3 Tydzień i wdrożenie (przegląd tygodnia, cele kwartalne, import Claude/ChatGPT, przypomnienia ICS, kopia nocna, wdrożenie Cloudflare Pages).
 

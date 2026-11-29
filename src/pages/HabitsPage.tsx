@@ -1,14 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
-import { addHabit, deleteHabit, updateHabit, type NewHabit } from '../data/daily';
+import { addHabit, deleteHabit, startShugyo, updateHabit, type NewHabit } from '../data/daily';
 import { getDb } from '../db/local';
 import { ValidationError } from '../db/repo';
 import { ALL_DAYS_MASK, habitStreak, heatmapWeeks, STATUS_LABELS, WEEKDAY_SHORT, weekdayBit, type HabitStatus } from '../domain/daily';
 import { localDate, shiftDate } from '../domain/dates';
 import { habitExistsOn } from '../domain/week';
 import { AREA_LABELS, AREAS, type Area, type Habit } from '../domain/schema';
+import { activeShugyo } from '../domain/shugyo';
 import { Button, Icon, inputClass, labelClass } from '../ui/controls';
 import { ICONS } from '../ui/icons';
+import { ShugyoPanel } from '../ui/ShugyoPanel';
 
 const CELL: Record<HabitStatus | 'none' | 'off', string> = {
   full: 'bg-ok',
@@ -104,8 +106,40 @@ function HabitForm({ initial, title, submitLabel, onSubmit, onCancel }: { initia
   );
 }
 
-function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit; logs: Map<string, HabitStatus>; today: string; recoveryDays: Set<string>; onMove: (dir: -1 | 1) => void }) {
+function ShugyoStart({ habit, today, onClose }: { habit: Habit; today: string; onClose: () => void }) {
+  const [threshold, setThreshold] = useState(habit.min_version ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const fid = `shugyo-${habit.id}`;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!threshold.trim()) {
+      setError('Ustal próg zaliczenia na gorszy dzień, zanim zaczniesz.');
+      return;
+    }
+    if (await startShugyo(habit, threshold, today)) onClose();
+    else setError('Inny nawyk ma już aktywne Shugyō. Najpierw je zakończ.');
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="mt-4 grid gap-3 rounded-xl border-2 border-accent bg-accent-soft/40 p-4" aria-label={`Start Shugyō: ${habit.name}`}>
+      <p className="text-[0.9375rem]">
+        <strong>Shugyō to 100 kolejnych dni.</strong> Każdy dzień musisz zaliczyć co najmniej minimum. Pominięcie, odpoczynek albo brak wpisu oznacza powrót do dnia 1, bez wyjątków.
+      </p>
+      <label className={labelClass} htmlFor={fid}>Próg zaliczenia na gorszy dzień</label>
+      <input id={fid} className={inputClass} placeholder="np. 10 minut czytania" value={threshold} onChange={(e) => setThreshold(e.target.value)} maxLength={300} />
+      {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="submit" variant="primary">Zaczynam dziś</Button>
+        <Button onClick={onClose}>Anuluj</Button>
+      </div>
+    </form>
+  );
+}
+
+function HabitCard({ habit, logs, today, recoveryDays, onMove, canStartShugyo }: { habit: Habit; logs: Map<string, HabitStatus>; today: string; recoveryDays: Set<string>; onMove: (dir: -1 | 1) => void; canStartShugyo: boolean }) {
   const [confirm, setConfirm] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [editing, setEditing] = useState(false);
   const streak = habitStreak(habit, logs, today, recoveryDays);
   const grid = heatmapWeeks(today, 8);
@@ -118,7 +152,10 @@ function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit;
     <li className="card p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="break-words text-lg font-bold">{habit.name}</h3>
+          <h3 className="break-words text-lg font-bold">
+            {habit.name}
+            {habit.shugyo_start && <span className="ml-2 inline-block rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-bold text-accent-fg">Shugyō</span>}
+          </h3>
           <p className="text-sm font-medium text-muted">
             {AREA_LABELS[habit.area]} · {days.length === 7 ? 'codziennie' : days.join(', ')}
           </p>
@@ -167,7 +204,9 @@ function HabitCard({ habit, logs, today, recoveryDays, onMove }: { habit: Habit;
           onCancel={() => setEditing(false)}
         />
       )}
+      {starting && <ShugyoStart habit={habit} today={today} onClose={() => setStarting(false)} />}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
+        {canStartShugyo && !starting && <Button variant="ghost" onClick={() => setStarting(true)}>Rozpocznij Shugyō</Button>}
         <button type="button" aria-label={`Przesuń wyżej: ${habit.name}`} onClick={() => onMove(-1)} className="grid h-11 w-11 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg">
           <Icon d="M12 19V5M6 11l6-6 6 6" className="h-5 w-5" />
         </button>
@@ -210,6 +249,7 @@ export function HabitsPage() {
   }
   const recoveryDays = new Set((data?.days ?? []).map((d) => d.date));
   const habits = (data?.habits ?? []).sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id));
+  const shugyo = activeShugyo(habits);
 
   /** Zamiana miejscami z sąsiadem; numeracja jest porządkowana od nowa, by uniknąć remisów. */
   async function move(h: Habit, dir: -1 | 1) {
@@ -231,10 +271,19 @@ export function HabitsPage() {
         <p className="px-1 text-base text-muted">Wczytywanie…</p>
       ) : (
         <>
+          {shugyo ? (
+            <ShugyoPanel habit={shugyo} logs={byHabit.get(shugyo.id) ?? new Map()} today={today} />
+          ) : (
+            habits.length > 0 && (
+              <p className="card px-5 py-4 text-[0.9375rem] text-muted">
+                <strong className="text-fg">Test Shugyō:</strong> wybierz jeden nawyk i rób go codziennie przez 100 dni. Pominięty dzień = powrót do dnia 1. Kliknij „Rozpocznij Shugyō” przy nawyku.
+              </p>
+            )
+          )}
           {habits.length > 0 && (
             <ul className="grid gap-4" aria-label="Twoje nawyki">
               {habits.map((h) => (
-                <HabitCard key={h.id} habit={h} logs={byHabit.get(h.id) ?? new Map()} today={today} recoveryDays={recoveryDays} onMove={(dir) => void move(h, dir)} />
+                <HabitCard key={h.id} habit={h} logs={byHabit.get(h.id) ?? new Map()} today={today} recoveryDays={recoveryDays} onMove={(dir) => void move(h, dir)} canStartShugyo={!shugyo} />
               ))}
             </ul>
           )}

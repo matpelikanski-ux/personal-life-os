@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 – 2026-11-30 (Test Shugyō)
+- Test Shugyō 修行: jeden wybrany nawyk codziennie przez 100 kolejnych dni. Pełna wersja lub minimum zalicza dzień; odpoczynek, pominięcie albo brak wpisu po zakończeniu dnia = powrót do dnia 1 (bez wyjątków, także w dni regeneracji i dni spoza harmonogramu nawyku).
+- Start wymaga ustalenia progu zaliczenia na gorszy dzień (wersja minimum). Aktywne może być jedno Shugyō naraz.
+- Karta Shugyō na ekranach „Dziś” i „Nawyki”: dzień X z 100, pasek postępu, najlepsza seria, liczba resetów, przerwanie z potwierdzeniem, komunikat po ukończeniu.
+- Baza: nowa kolumna `habits.shugyo_start` (migracja `20261130000000_shugyo.sql`).
+
 ## 0.3.0 – 2026-11-29 (Etap 2, część 2 i Etap 3)
 - Ustawienia „Mój dzień”: godziny pracy, pobudki i snu, porannego planu i zamknięcia dnia, bufor (domyślnie 20%), dzień przeglądu tygodnia.
 - Kontrola realności planu na ekranie „Dziś”: zadania „Praca” vs godziny pracy (pn–pt), pozostałe vs czas wolny, oba z buforem.
