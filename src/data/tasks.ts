@@ -10,6 +10,7 @@ export interface NewTask {
   area: Area;
   planned_for: string | null;
   estimate_min: number | null;
+  project?: string | null;
 }
 
 export async function addTask(input: NewTask): Promise<Task> {
@@ -18,7 +19,7 @@ export async function addTask(input: NewTask): Promise<Task> {
     title: input.title,
     notes: null,
     area: input.area,
-    project: null,
+    project: input.project ?? null,
     due_date: null,
     planned_for: input.planned_for,
     estimate_min: input.estimate_min,
@@ -42,5 +43,11 @@ export async function setTaskDone(task: Task, done: boolean): Promise<void> {
 
 export async function deleteTask(id: string): Promise<void> {
   await softDelete(getDb(), 'tasks', id);
+  scheduleSync();
+}
+
+/** Przenosi zadanie na wskazany dzień i zlicza przeniesienia (3 przeniesienia = ostrzeżenie). */
+export async function postponeTask(task: Task, to: string): Promise<void> {
+  await save(getDb(), 'tasks', { ...task, planned_for: to, postpone_count: task.postpone_count + 1 });
   scheduleSync();
 }

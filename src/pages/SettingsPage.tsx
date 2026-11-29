@@ -1,14 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signOutAndWipe, useSession } from '../data/session';
 import { getDb } from '../db/local';
+import { authErrorFromHash, polishAuthError, type AuthMsg as Msg } from '../lib/authMessages';
 import { exportAll, importBackup, type ImportReport } from '../lib/backup';
 import { localDate } from '../domain/dates';
 import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 import { supabase } from '../sync/supabase';
 import { requestSync, scheduleSync } from '../sync/service';
-import { Button, inputClass, Section } from '../ui/controls';
+import { Button, inputClass, labelClass, Section } from '../ui/controls';
+import { saveProfile, useProfile } from '../data/profile';
+import { downloadIcs } from '../lib/ics';
+import { WEEKDAY_SHORT } from '../domain/daily';
 import { useSyncState } from '../ui/useSyncState';
+
+/** Adres, na który ma wrócić link z maila: zawsze bieżąca wersja aplikacji (produkcja lub podgląd). */
+const redirectTo = () => `${window.location.origin}/ustawienia`;
+const linkErrorFromUrl = () => authErrorFromHash(window.location.hash);
 
 function AccountSection() {
   const session = useSession();
@@ -16,18 +24,22 @@ function AccountSection() {
   const pending = useLiveQuery(() => getDb().outbox.count(), [], 0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [msg, setMsg] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(linkErrorFromUrl);
   const [busy, setBusy] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+
+  useEffect(() => {
+    if (/error(_code)?=/.test(window.location.hash)) history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   if (!supabase) {
     return (
       <Section title="Konto i synchronizacja" description="Serwer synchronizacji nie jest jeszcze skonfigurowany. Dane są zapisywane tylko na tym urządzeniu — rób regularnie kopię zapasową.">
-        <p className="text-sm text-muted">Konfiguracja: zmienne VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY (patrz README).</p>
+        <p className="text-[0.9375rem] text-muted">Konfiguracja: zmienne VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY (patrz README).</p>
       </Section>
     );
   }
-  if (session === undefined) return <Section title="Konto i synchronizacja"><p className="text-sm text-muted">Wczytywanie…</p></Section>;
+  if (session === undefined) return <Section title="Konto i synchronizacja"><p className="text-base text-muted">Wczytywanie…</p></Section>;
 
   async function auth(e: FormEvent, mode: 'in' | 'up') {
     e.preventDefault();
@@ -37,26 +49,40 @@ function AccountSection() {
     const { error } =
       mode === 'in'
         ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password });
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
     setBusy(false);
-    if (error) setMsg({ kind: 'error', text: error.message === 'Invalid login credentials' ? 'Nieprawidłowy e-mail lub hasło.' : error.message });
-    else if (mode === 'up') setMsg({ kind: 'info', text: 'Konto utworzone. Jeśli wymagane jest potwierdzenie, sprawdź skrzynkę e-mail.' });
+    if (error) setMsg(polishAuthError(error.message));
+    else if (mode === 'up') setMsg({ kind: 'info', text: 'Konto utworzone. Otwórz link z maila (sprawdź też spam) w tej przeglądarce, potem zaloguj się tutaj.', resend: true });
     setPassword('');
+  }
+
+  async function resend() {
+    if (!supabase || !email) {
+      setMsg({ kind: 'error', text: 'Wpisz adres e-mail, na który wysłać link.', resend: true });
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo() } });
+    setBusy(false);
+    setMsg(error ? polishAuthError(error.message) : { kind: 'info', text: `Wysłano nowy link na ${email}. Sprawdź skrzynkę (także spam).` });
   }
 
   if (!session) {
     return (
       <Section title="Konto i synchronizacja" description="Zaloguj się, aby synchronizować dane między telefonem, tabletem i komputerem. Bez logowania aplikacja działa lokalnie.">
         <form className="grid gap-2" onSubmit={(e) => void auth(e, 'in')}>
-          <label className="text-sm" htmlFor="email">E-mail</label>
+          <label className={labelClass} htmlFor="email">E-mail</label>
           <input id="email" type="email" autoComplete="email" required className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
-          <label className="text-sm" htmlFor="password">Hasło (min. 12 znaków)</label>
+          <label className={`${labelClass} mt-2`} htmlFor="password">Hasło (min. 12 znaków)</label>
           <input id="password" type="password" autoComplete="current-password" required minLength={12} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <Button type="submit" variant="primary" disabled={busy}>Zaloguj</Button>
             <Button variant="secondary" disabled={busy || password.length < 12 || !email} onClick={(e) => void auth(e, 'up')}>Załóż konto</Button>
           </div>
-          {msg && <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-sm ${msg.kind === 'error' ? 'text-danger' : 'text-muted'}`}>{msg.text}</p>}
+          {msg && <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`mt-2 rounded-lg px-3 py-2 text-[0.9375rem] font-medium ${msg.kind === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-fg'}`}>{msg.text}</p>}
+          {msg?.resend && (
+            <Button variant="ghost" disabled={busy} onClick={() => void resend()}>Wyślij link ponownie</Button>
+          )}
         </form>
       </Section>
     );
@@ -64,15 +90,15 @@ function AccountSection() {
 
   return (
     <Section title="Konto i synchronizacja">
-      <p className="text-sm">Zalogowano jako <strong>{session.user.email}</strong></p>
-      <p className="mt-1 text-sm text-muted">
+      <p className="text-base">Zalogowano jako <strong>{session.user.email}</strong></p>
+      <p className="mt-1 text-[0.9375rem] text-muted">
         {sync.kind === 'ok' && `Ostatnia synchronizacja: ${new Date(sync.at).toLocaleTimeString('pl-PL')}`}
         {sync.kind === 'error' && `Błąd: ${sync.message}`}
         {sync.kind === 'offline' && 'Brak połączenia — zmiany czekają w kolejce.'}
         {sync.kind === 'syncing' && 'Synchronizacja…'}
         {pending > 0 && ` · Zmian w kolejce: ${pending}`}
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => void requestSync()}>Synchronizuj teraz</Button>
         {confirmOut ? (
           <>
@@ -119,18 +145,75 @@ function BackupSection() {
 
   return (
     <Section title="Kopia zapasowa" description="Pełny eksport wszystkich danych do pliku JSON i odtworzenie z pliku. Import niczego nie usuwa — nowsza wersja rekordu wygrywa.">
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Button variant="primary" onClick={() => void doExport()}>Eksportuj dane (JSON)</Button>
         <Button onClick={() => fileRef.current?.click()}>Importuj z pliku…</Button>
         <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Plik kopii zapasowej" onChange={(e) => e.target.files?.[0] && void doImport(e.target.files[0])} />
       </div>
-      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[0.9375rem] font-medium text-danger">{error}</p>}
       {report && (
-        <p role="status" className="mt-3 text-sm">
+        <p role="status" className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[0.9375rem]">
           Dodano: {report.added}, zaktualizowano: {report.updated}, pominięto (bez zmian lub nowsze lokalnie): {report.skipped}
           {report.invalid.length > 0 && `, odrzucono jako błędne: ${report.invalid.length}`}.
         </p>
       )}
+    </Section>
+  );
+}
+
+const WEEKDAY_LONG = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+
+function TimeField({ id, label, value, onSave }: { id: string; label: string; value: string | null; onSave: (v: string | null) => void }) {
+  return (
+    <div className="grid gap-1">
+      <label className={labelClass} htmlFor={id}>{label}</label>
+      <input id={id} type="time" className={inputClass} defaultValue={value ?? ''} onBlur={(e) => e.target.value !== (value ?? '') && onSave(e.target.value || null)} />
+    </div>
+  );
+}
+
+function ProfileSection() {
+  const p = useProfile();
+  if (!p) return <Section title="Mój dzień"><p className="text-base text-muted">Wczytywanie…</p></Section>;
+  return (
+    <Section title="Mój dzień" description="Godziny służą do sprawdzania, czy plan dnia jest realny, i do przypomnień w kalendarzu. Praca liczona jest od poniedziałku do piątku.">
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <TimeField key={`work-start-${p.work_start}`} id="work-start" label="Praca od" value={p.work_start} onSave={(v) => void saveProfile({ work_start: v })} />
+          <TimeField key={`work-end-${p.work_end}`} id="work-end" label="Praca do" value={p.work_end} onSave={(v) => void saveProfile({ work_end: v })} />
+          <TimeField key={`sleep-end-${p.sleep_end}`} id="sleep-end" label="Pobudka" value={p.sleep_end} onSave={(v) => void saveProfile({ sleep_end: v })} />
+          <TimeField key={`sleep-start-${p.sleep_start}`} id="sleep-start" label="Sen od" value={p.sleep_start} onSave={(v) => void saveProfile({ sleep_start: v })} />
+          <TimeField key={`morning-${p.morning_time}`} id="morning" label="Poranny plan" value={p.morning_time} onSave={(v) => void saveProfile({ morning_time: v })} />
+          <TimeField key={`evening-${p.evening_time}`} id="evening" label="Zamknięcie dnia" value={p.evening_time} onSave={(v) => void saveProfile({ evening_time: v })} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1">
+            <label className={labelClass} htmlFor="buffer">Bufor na nieprzewidziane</label>
+            <select id="buffer" className={inputClass} value={p.buffer_pct} onChange={(e) => void saveProfile({ buffer_pct: Number(e.target.value) })}>
+              {[0, 10, 20, 30, 40, 50].map((v) => <option key={v} value={v}>{v}%</option>)}
+            </select>
+          </div>
+          <div className="grid gap-1">
+            <label className={labelClass} htmlFor="review-dow">Przegląd tygodnia</label>
+            <select id="review-dow" className={inputClass} value={p.weekly_review_dow} onChange={(e) => void saveProfile({ weekly_review_dow: Number(e.target.value) })}>
+              {WEEKDAY_SHORT.map((_, i) => <option key={i} value={i + 1}>{WEEKDAY_LONG[i]}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function RemindersSection() {
+  const p = useProfile();
+  const ready = !!p && (!!p.morning_time || !!p.evening_time);
+  return (
+    <Section title="Przypomnienia w kalendarzu" description="Pobierz plik kalendarza z codziennym porannym planem, zamknięciem dnia i cotygodniowym przeglądem. Otwórz go na telefonie i dodaj do Kalendarza Google (lub dowolnego innego). Przypomnienia działają bez internetu i bez serwera.">
+      <Button variant="primary" disabled={!ready} onClick={() => p && downloadIcs(p, window.location.origin)}>
+        Pobierz przypomnienia (.ics)
+      </Button>
+      {!ready && <p className="mt-2 text-[0.9375rem] text-muted">Najpierw ustaw godzinę porannego planu lub zamknięcia dnia w sekcji „Mój dzień”.</p>}
     </Section>
   );
 }
@@ -140,14 +223,16 @@ function ThemeSection() {
   const options: [ThemePref, string][] = [['system', 'Systemowy'], ['light', 'Jasny'], ['dark', 'Ciemny']];
   return (
     <Section title="Wygląd">
-      <fieldset className="flex flex-wrap gap-4">
+      <fieldset>
         <legend className="sr-only">Motyw</legend>
-        {options.map(([value, label]) => (
-          <label key={value} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="theme" value={value} checked={pref === value} onChange={() => { setPref(value); setThemePref(value); }} className="accent-[var(--accent)]" />
-            {label}
-          </label>
-        ))}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+          {options.map(([value, label]) => (
+            <label key={value} className={`relative grid min-h-11 cursor-pointer place-items-center rounded-lg text-base font-semibold ${pref === value ? 'bg-surface text-fg shadow-sm dark:bg-accent-soft' : 'text-muted'}`}>
+              <input type="radio" name="theme" value={value} checked={pref === value} onChange={() => { setPref(value); setThemePref(value); }} className="absolute inset-0 cursor-pointer opacity-0" />
+              {label}
+            </label>
+          ))}
+        </div>
       </fieldset>
     </Section>
   );
@@ -155,9 +240,11 @@ function ThemeSection() {
 
 export function SettingsPage() {
   return (
-    <div className="grid gap-4">
-      <h1 className="text-2xl font-semibold">Ustawienia</h1>
+    <div className="grid gap-5">
+      <h1 className="px-1 text-3xl font-extrabold tracking-tight">Ustawienia</h1>
       <AccountSection />
+      <ProfileSection />
+      <RemindersSection />
       <BackupSection />
       <ThemeSection />
     </div>

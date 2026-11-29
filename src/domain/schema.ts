@@ -18,7 +18,11 @@ export type Area = (typeof AREAS)[number];
 
 const dateStr = z.string().refine(isValidDate, 'Nieprawidłowa data (RRRR-MM-DD)');
 const isoTs = z.iso.datetime({ offset: true });
-const timeStr = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Format GG:MM');
+/** Godzina GG:MM. Postgres zwraca typ time jako GG:MM:SS, więc sekundy są akceptowane i obcinane. */
+const timeStr = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Format GG:MM')
+  .transform((v) => v.slice(0, 5));
 const id = z.string().min(1).max(64);
 
 /** Kolumny wspólne dla każdego rekordu synchronizowanego. */
