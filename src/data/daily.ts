@@ -53,14 +53,31 @@ export interface NewHabit {
 export async function addHabit(input: NewHabit): Promise<Habit> {
   const db = getDb();
   const count = await db.habits.filter((h) => h.deleted_at === null).count();
-  const row = await save(db, 'habits', { id: uuidv7(), goal_id: null, sort_order: count, ...input });
+  const row = await save(db, 'habits', { id: uuidv7(), goal_id: null, sort_order: count, shugyo_start: null, ...input });
   scheduleSync();
   return row;
 }
 
-export async function updateHabit(habit: Habit, patch: Partial<NewHabit> & { sort_order?: number }): Promise<void> {
-  await save(getDb(), 'habits', { ...habit, ...patch });
+export async function updateHabit(habit: Habit, patch: Partial<NewHabit> & { sort_order?: number; shugyo_start?: string | null }): Promise<void> {
+  await save(getDb(), 'habits', { ...habit, shugyo_start: habit.shugyo_start ?? null, ...patch });
   scheduleSync();
+}
+
+/**
+ * Start testu Shugyō od dziś. Próg zaliczenia (wersja minimum) jest wymagany z góry, żeby w gorszy dzień nie negocjować.
+ * Zwraca false, gdy inny nawyk ma już aktywne Shugyō albo brakuje progu.
+ */
+export async function startShugyo(habit: Habit, threshold: string, today: string): Promise<boolean> {
+  const min = threshold.trim();
+  if (!min) return false;
+  const others = await getDb().habits.filter((h) => h.deleted_at === null && Boolean(h.shugyo_start) && h.id !== habit.id).count();
+  if (others > 0) return false;
+  await updateHabit(habit, { min_version: min, shugyo_start: today });
+  return true;
+}
+
+export async function endShugyo(habit: Habit): Promise<void> {
+  await updateHabit(habit, { shugyo_start: null });
 }
 
 export async function deleteHabit(id: string): Promise<void> {

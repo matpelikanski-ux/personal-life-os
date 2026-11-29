@@ -6,7 +6,7 @@ import { taskDraft } from '../test/factories';
 
 const ts = '2026-11-20T10:00:00.000Z';
 const day = (date: string, over: Partial<Day> = {}): Day => ({ ...emptyDay(date), updated_at: ts, deleted_at: null, ...over });
-const habit: Habit = { id: 'h', name: 'H', area: 'zdrowie', full_version: null, min_version: null, days_mask: 127, goal_id: null, sort_order: 0, updated_at: ts, deleted_at: null };
+const habit: Habit = { id: 'h', name: 'H', area: 'zdrowie', full_version: null, min_version: null, days_mask: 127, goal_id: null, sort_order: 0, updated_at: ts, deleted_at: null, shugyo_start: null };
 const log = (date: string, status: HabitLog['status']): HabitLog => ({ id: `h_${date}`, habit_id: 'h', date, status, updated_at: ts, deleted_at: null });
 const task = (id: string, over: Partial<Task> = {}): Task => ({ ...taskDraft(id), updated_at: ts, deleted_at: null, ...over });
 

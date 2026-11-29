@@ -78,6 +78,8 @@ export const habitSchema = z.object({
   days_mask: z.number().int().min(1).max(127),
   goal_id: id.nullable(),
   sort_order: z.number().int(),
+  /** Początek testu Shugyō (100 dni bez przerwy); null = brak wyzwania. Starsze rekordy nie mają tego pola. */
+  shugyo_start: dateStr.nullable().default(null),
 });
 
 export const habitLogSchema = z

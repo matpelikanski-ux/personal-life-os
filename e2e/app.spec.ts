@@ -102,6 +102,10 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByLabel('Wersja pełna').fill('20 stron');
         await page.getByRole('button', { name: 'Dodaj nawyk' }).click();
         await expect(page.getByRole('heading', { name: 'Czytanie' })).toBeVisible();
+        await page.getByRole('button', { name: 'Rozpocznij Shugyō' }).click();
+        await page.getByLabel('Próg zaliczenia na gorszy dzień').fill('5 stron');
+        await page.getByRole('button', { name: 'Zaczynam dziś' }).click();
+        await expect(page.getByRole('progressbar', { name: 'Postęp Shugyō' })).toBeVisible();
       }
       if (path === '/dzis') {
         await page.getByLabel('Nowy priorytet').fill('Priorytet testowy');
@@ -172,13 +176,49 @@ test('pętla dnia: priorytety, działanie 1%, nawyk, wynik i zamknięcie dnia', 
   await expect(page.getByText('zrobione 1 z 1 ostatnich dni')).toBeVisible();
 });
 
+test('Shugyō: wymagany próg, start, zaliczenie dnia na ekranie Dziś i przerwanie', async ({ page }) => {
+  await page.goto('/nawyki');
+  for (const name of ['Zimny prysznic', 'Czytanie']) {
+    await page.getByLabel('Nazwa').fill(name);
+    await page.getByRole('button', { name: 'Dodaj nawyk' }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Rozpocznij Shugyō' }).last().click();
+  await page.getByRole('button', { name: 'Zaczynam dziś' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/Ustal próg zaliczenia/);
+  await page.getByLabel('Próg zaliczenia na gorszy dzień').fill('10 minut czytania');
+  await page.getByRole('button', { name: 'Zaczynam dziś' }).click();
+
+  const panel = page.getByRole('region', { name: 'Shugyō' });
+  await expect(panel.getByRole('heading', { name: 'Czytanie' })).toBeVisible();
+  await expect(panel.getByText('Próg zaliczenia: 10 minut czytania')).toBeVisible();
+  // tylko jedno Shugyō naraz
+  await expect(page.getByRole('button', { name: 'Rozpocznij Shugyō' })).toHaveCount(0);
+
+  const nav = page.getByRole('navigation', { name: /Główna/ }).filter({ visible: true });
+  await nav.getByRole('link', { name: 'Dziś' }).click();
+  const today = page.getByRole('region', { name: 'Shugyō' });
+  await expect(today.getByText('Zaliczone 0 z 100')).toBeVisible();
+  await today.getByRole('button', { name: 'Minimum' }).click();
+  await expect(today.getByText('Zaliczone 1 z 100')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Shugyō' }).getByText('Zaliczone 1 z 100')).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Nawyki' }).click();
+  await page.getByRole('region', { name: 'Shugyō' }).getByRole('button', { name: 'Przerwij' }).click();
+  await page.getByRole('button', { name: 'Przerwij Shugyō' }).click();
+  await expect(page.getByRole('region', { name: 'Shugyō' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rozpocznij Shugyō' })).toHaveCount(2);
+});
+
 test('plan dnia: godziny w profilu, przeciążenie i przenoszenie na jutro', async ({ page }) => {
   await page.goto('/ustawienia');
   for (const [label, v] of [['Praca od', '08:00'], ['Praca do', '16:00'], ['Pobudka', '07:00'], ['Sen od', '23:00']] as const) {
     await page.getByLabel(label).fill(v);
     await page.getByLabel(label).blur();
   }
-  await page.goto('/zadania');
+  // przejście w aplikacji (bez przeładowania), aby ostatni zapis godzin zdążył trafić do IndexedDB
+  await page.getByRole('navigation', { name: /Główna/ }).filter({ visible: true }).getByRole('link', { name: 'Zadania' }).click();
   await page.getByLabel('Tytuł zadania').fill('Wielki projekt');
   await page.getByLabel('Szacowany czas w minutach').fill('1000');
   await page.getByRole('button', { name: 'Dodaj', exact: true }).click();

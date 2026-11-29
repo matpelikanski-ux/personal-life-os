@@ -81,6 +81,15 @@ exception when raise_exception then
   if sqlerrm like 'FAIL%' then raise; end if;
 end $$;
 
+-- Shugyō: kolumna daty startu na nawyku (migracja 20261130)
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into public.habits (id, updated_at, name, area, shugyo_start) values ('hs', now(), 'Czytanie', 'rozwoj', '2026-11-30');
+do $$ begin
+  if (select shugyo_start from public.habits where id = 'hs') <> date '2026-11-30' then raise exception 'FAIL: shugyo_start nie zapisany'; end if;
+end $$;
+
 -- Każda tabela ma włączone i wymuszone RLS
 reset role;
 do $$ begin

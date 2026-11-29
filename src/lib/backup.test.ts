@@ -18,7 +18,7 @@ afterEach(async () => {
 
 async function seed(db: LifeOsDB) {
   await save(db, 'tasks', taskDraft('t1', { title: 'Zadanie ąęł', due_date: '2028-02-29' }));
-  await save(db, 'habits', { id: 'h1', name: 'Czytanie', area: 'rozwoj', full_version: '20 stron', min_version: '2 strony', days_mask: 127, goal_id: null, sort_order: 0 });
+  await save(db, 'habits', { id: 'h1', name: 'Czytanie', area: 'rozwoj', full_version: '20 stron', min_version: '2 strony', days_mask: 127, goal_id: null, sort_order: 0, shugyo_start: null });
   await save(db, 'habit_logs', { id: 'h1_2026-11-29', habit_id: 'h1', date: '2026-11-29', status: 'minimal' });
   await save(db, 'days', { id: '2026-11-29', date: '2026-11-29', mode: 'limited', priorities: ['t1'], one_percent: '10 stron', one_percent_done: true, energy: 3, reflection_good: null, reflection_change: null, closed_at: null, score: 80 });
   await save(db, 'goals', { id: 'g1', title: 'Beta PFG', metric: '10 trenerów', quarter: '2027-Q1', status: 'active', progress: 10 });

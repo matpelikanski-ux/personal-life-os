@@ -23,6 +23,8 @@ import type { Day, Habit, HabitLog, Task } from '../domain/schema';
 import { Button, Icon, inputClass, labelClass } from '../ui/controls';
 import { ICONS } from '../ui/icons';
 import { Segmented } from '../ui/Segmented';
+import { ShugyoPanel } from '../ui/ShugyoPanel';
+import { activeShugyo } from '../domain/shugyo';
 import { ScoreRing } from './today/ScoreRing';
 
 const dayFormat = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' });
@@ -385,6 +387,7 @@ export function TodayPage() {
     if (habitMissedThree(h, logsByHabit.get(h.id) ?? new Map(), today, recoveryDays, first))
       warnings.push(`Nawyk „${h.name}” pominięty 3 razy z rzędu. Wróć choćby wersją minimum.`);
   }
+  const shugyo = activeShugyo(data.habits);
   const scoreLabel =
     day.mode === 'recovery'
       ? 'Dzień regeneracji – bez wyniku'
@@ -425,6 +428,7 @@ export function TodayPage() {
         <p className="mt-2 text-[0.9375rem] text-muted">{MODE_HINTS[day.mode]}</p>
       </section>
 
+      {shugyo && <ShugyoPanel habit={shugyo} logs={logsByHabit.get(shugyo.id) ?? new Map()} today={today} />}
       <Warnings items={warnings} />
       <Priorities today={today} day={day} tasks={data.tasks} />
       <OnePercent today={today} day={day} recent={recent} />
