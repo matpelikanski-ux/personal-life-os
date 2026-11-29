@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 – 2026-11-30 (Kalendarz Google i komendy głosowe)
+- Kalendarz Google bez serwera (Google Identity Services, model tokena): dzisiejsze wydarzenia na ekranie „Dziś”, zajęty czas odejmowany od planu dnia (w pracy i poza nią), przycisk „Do kalendarza” przy zadaniu (dzień, godzina, czas trwania). Client ID zapisany lokalnie; instrukcja w docs/GOOGLE_CALENDAR.md.
+- Komendy głosowe po polsku (Web Speech API, reguły bez AI), domyślnie wyłączone: dodawanie zadań i nawyków (termin, minuty, obszar), odhaczanie, cofanie, przenoszenie, usuwanie, status nawyku, tryb dnia. Każda zmiana wymaga potwierdzenia „tak”/„nie” albo przyciskiem. Informacja, że mowę przetwarza Google.
+- Nagłówki: CSP dopuszcza accounts.google.com/gsi i www.googleapis.com/calendar, COOP same-origin-allow-popups (okno logowania Google), mikrofon dozwolony dla aplikacji.
+
 ## 0.4.0 – 2026-11-30 (Test Shugyō)
 - Test Shugyō 修行: jeden wybrany nawyk codziennie przez 100 kolejnych dni. Pełna wersja lub minimum zalicza dzień; odpoczynek, pominięcie albo brak wpisu po zakończeniu dnia = powrót do dnia 1 (bez wyjątków, także w dni regeneracji i dni spoza harmonogramu nawyku).
 - Start wymaga ustalenia progu zaliczenia na gorszy dzień (wersja minimum). Aktywne może być jedno Shugyō naraz.

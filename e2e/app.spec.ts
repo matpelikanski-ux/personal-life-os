@@ -281,3 +281,123 @@ test('przypomnienia: plik kalendarza ICS', async ({ page }) => {
   expect(ics).toContain('T063000');
   expect(ics).toContain('SUMMARY:Daily 1%: plan dnia');
 });
+
+test('Kalendarz Google: połączenie, wydarzenia na ekranie Dziś i dodanie zadania (atrapa Google)', async ({ page }) => {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  const posted: unknown[] = [];
+  // Atrapa Google Identity Services: od razu przyznaje token
+  await page.route('https://accounts.google.com/gsi/client', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: 'window.google={accounts:{oauth2:{initTokenClient:function(c){return{requestAccessToken:function(){setTimeout(function(){c.callback({access_token:"test-token",expires_in:3600})},0)}}}}}};',
+    }),
+  );
+  await page.route('https://www.googleapis.com/calendar/v3/**', async (route) => {
+    expect(route.request().headers()['authorization']).toBe('Bearer test-token');
+    if (route.request().method() === 'POST') {
+      posted.push(route.request().postDataJSON());
+      return route.fulfill({ json: { id: 'new' } });
+    }
+    return route.fulfill({
+      json: {
+        items: [
+          { id: 'a', summary: 'Spotkanie z klientem', start: { dateTime: `${today}T10:00:00+01:00` }, end: { dateTime: `${today}T11:00:00+01:00` } },
+          { id: 'b', summary: 'Urodziny Ani', start: { date: today }, end: { date: '2099-01-01' } },
+        ],
+      },
+    });
+  });
+
+  await page.goto('/ustawienia');
+  await page.getByLabel('Client ID (z Google Cloud)').fill('zly-identyfikator');
+  await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(/nie wygląda na Client ID/);
+  await page.getByLabel('Client ID (z Google Cloud)').fill('123-abc.apps.googleusercontent.com');
+  await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await page.getByRole('button', { name: 'Połącz i sprawdź' }).click();
+  await expect(page.getByText('Połączono. Wydarzenia na dziś: 2.')).toBeVisible();
+
+  const nav = page.getByRole('navigation', { name: /Główna/ }).filter({ visible: true });
+  await nav.getByRole('link', { name: 'Dziś' }).click();
+  const cal = page.getByRole('region', { name: 'Kalendarz' });
+  await expect(cal.getByText('Spotkanie z klientem')).toBeVisible();
+  await expect(cal.getByText('cały dzień')).toBeVisible();
+  // bez godzin w profilu plan nie liczy zajętego czasu (odejmowanie sprawdzają testy jednostkowe planCheck)
+
+  await nav.getByRole('link', { name: 'Zadania' }).click();
+  await page.getByLabel('Tytuł zadania').fill('Oferta PFG');
+  await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
+  await page.getByRole('button', { name: 'Dodaj do kalendarza: Oferta PFG' }).click();
+  const form = page.getByRole('form', { name: 'Do kalendarza: Oferta PFG' });
+  await form.getByLabel('Godzina').fill('14:30');
+  await form.getByLabel('Czas (min)').fill('45');
+  await form.getByRole('button', { name: 'Dodaj do kalendarza', exact: true }).click();
+  await expect(page.getByText('Dodano do Kalendarza Google.')).toBeVisible();
+  expect(posted).toEqual([
+    expect.objectContaining({
+      summary: 'Oferta PFG',
+      start: { dateTime: `${today}T14:30:00`, timeZone: 'Europe/Warsaw' },
+      end: { dateTime: `${today}T15:15:00`, timeZone: 'Europe/Warsaw' },
+    }),
+  ]);
+});
+
+test('komendy głosowe: wyłączone domyślnie, dodanie z potwierdzeniem „tak”, anulowanie „nie” (atrapa mowy)', async ({ page }) => {
+  // Atrapa Web Speech API: kolejne wypowiedzi z kolejki window.__say
+  await page.addInitScript(() => {
+    const w = window as unknown as { __say: string[]; SpeechRecognition: unknown };
+    w.__say = [];
+    w.SpeechRecognition = class {
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          const t = w.__say.shift();
+          if (t === undefined) this.onerror?.({ error: 'no-speech' });
+          else this.onresult?.({ results: [[{ transcript: t }]] });
+          this.onend?.();
+        }, 50);
+      }
+      abort() {}
+    };
+  });
+  const say = (...t: string[]) => page.evaluate((list) => (window as unknown as { __say: string[] }).__say.push(...list), t);
+
+  await page.goto('/zadania');
+  await expect(page.getByRole('button', { name: 'Polecenie głosowe' })).toHaveCount(0);
+
+  await page.goto('/ustawienia');
+  await page.getByLabel('Włącz komendy głosowe na tym urządzeniu').check();
+  const nav = page.getByRole('navigation', { name: /Główna/ }).filter({ visible: true });
+  await nav.getByRole('link', { name: 'Zadania' }).click();
+
+  await say('Dodaj zadanie raport miesięczny na dziś 30 minut', 'tak');
+  await page.getByRole('button', { name: 'Polecenie głosowe' }).click();
+  const panel = page.getByRole('region', { name: 'Komendy głosowe' });
+  await expect(panel.getByText(/Gotowe\. Dodać zadanie „Raport miesięczny” na dziś, 30 min/)).toBeVisible();
+  await expect(page.getByText('Raport miesięczny', { exact: true })).toBeVisible();
+
+  await say('usuń raport', 'nie');
+  await page.getByRole('button', { name: 'Polecenie głosowe' }).click();
+  await expect(panel.getByText('Anulowano. Nic nie zmieniłem.')).toBeVisible();
+  await expect(page.getByText('Raport miesięczny', { exact: true })).toBeVisible();
+
+  await say('zrobione raport miesięczny');
+  await page.getByRole('button', { name: 'Polecenie głosowe' }).click();
+  await expect(panel.getByText('Oznaczyć „Raport miesięczny” jako zrobione?')).toBeVisible();
+  await panel.getByRole('button', { name: 'Potwierdź' }).click();
+  await expect(page.getByRole('checkbox', { name: /Raport miesięczny/ })).toBeChecked();
+
+  await say('jaka jest pogoda');
+  await page.getByRole('button', { name: 'Polecenie głosowe' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Nie rozumiem: „jaka jest pogoda”.');
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
+  await panel.getByRole('button', { name: 'Zamknij' }).click();
+  await expect(panel).toHaveCount(0);
+});

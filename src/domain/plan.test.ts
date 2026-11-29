@@ -27,6 +27,15 @@ describe('planCheck', () => {
     expect(r.free).toEqual({ planned: 200, capacity: 768 });
   });
 
+  it('wydarzenia z kalendarza zmniejszają czas w pracy i poza nią', () => {
+    const ev = (start: number, end: number) => ({ id: `${start}`, title: 'e', start, end });
+    // 09:00–10:00 w pracy, 18:00–20:00 po pracy, wydarzenie całodniowe nie zajmuje godzin
+    const r = planCheck(profile, [t('praca', 300), t('dom', 200)], '2026-11-30', [ev(540, 600), ev(1080, 1200), { id: 'd', title: 'x', start: null, end: null }]);
+    expect(r.busy).toEqual({ work: 60, free: 120 });
+    expect(r.work).toEqual({ planned: 300, capacity: 336 }); // (480 - 60) * 0.8
+    expect(r.free).toEqual({ planned: 200, capacity: 288 }); // (480 - 120) * 0.8
+  });
+
   it('bez godzin w profilu nie ma ostrzeżenia o przeciążeniu', () => {
     const r = planCheck({ work_start: null, work_end: null, sleep_start: null, sleep_end: null, buffer_pct: 20 }, [t('dom', 2000)], '2026-11-30');
     expect(r.free.capacity).toBeNull();
